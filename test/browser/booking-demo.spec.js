@@ -51,6 +51,31 @@ test("booking demo jumps to a distant week through the date picker", async ({ pa
   await expect(page.locator('#booking-picker .sp-strip-day[data-date="2027-05-22"]')).toBeVisible();
 });
 
+test("booking demo explains a disabled typed jump date", async ({ page }) => {
+  await page.goto("/demo/booking.html");
+
+  const input = page.locator("#jump-date");
+  await input.click();
+  await input.press("Control+A");
+  await input.pressSequentially("29112026");
+  await input.press("Tab");
+
+  await expect(input).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#jump-error")).toBeVisible();
+  await expect(page.locator("#jump-error")).toHaveText("This date is unavailable");
+  await expect(page.locator("#jump-picker")).toHaveAttribute("value", "2026-11-24");
+  await expect(page.locator("#booking-picker")).toHaveAttribute("active-date", "2026-11-24");
+
+  await input.click();
+  await input.press("Control+A");
+  await input.pressSequentially("30112026");
+  await input.press("Tab");
+
+  await expect(page.locator("#jump-error")).toBeHidden();
+  await expect(page.locator("#jump-picker")).toHaveAttribute("value", "2026-11-30");
+  await expect(page.locator("#booking-picker")).toHaveAttribute("active-date", "2026-11-30");
+});
+
 test("booking demo reserves wrapped range heading space on narrow screens", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/demo/booking.html");
