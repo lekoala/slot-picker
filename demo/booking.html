@@ -86,6 +86,44 @@
       letter-spacing: -0.02em;
     }
 
+    .jump-row {
+      display: flex;
+      gap: 0.7rem;
+      align-items: center;
+      justify-content: flex-end;
+      margin-block: -0.35rem 1rem;
+    }
+
+    .jump-row[hidden] { display: none; }
+
+    .jump-row label {
+      color: #4d6572;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .jump-row date-picker {
+      --dp-accent: #217dac;
+      --dp-accent-fg: #fff;
+      --dp-radius: 0.75rem;
+      inline-size: 11.5rem;
+    }
+
+    .jump-row date-picker > input {
+      block-size: 2.5rem;
+      border: 1.5px solid #cbd7dd;
+      border-radius: 999px;
+      padding-inline: 1rem calc(var(--dp-picker-button-size) + 0.5rem);
+      background: #fff;
+      color: #2f424d;
+      font: inherit;
+    }
+
+    .jump-row date-picker > input:focus-visible {
+      outline: 2px solid #217dac;
+      outline-offset: 2px;
+    }
+
     .picker-stage {
       position: relative;
     }
@@ -307,6 +345,8 @@
       .profile { align-items: start; }
       .avatar { inline-size: 3.5rem; block-size: 3.5rem; font-size: 1.15rem; }
       slot-picker { --sp-slot-columns: 2; }
+      .jump-row { align-items: stretch; flex-direction: column; }
+      .jump-row date-picker { inline-size: 100%; }
     }
   </style>
 </head>
@@ -323,6 +363,19 @@
 
     <section class="booking-panel" aria-labelledby="booking-title">
       <h2 id="booking-title">New slot</h2>
+      <div class="jump-row" id="jump-row">
+        <label for="jump-date">Jump to a date</label>
+        <date-picker
+          id="jump-picker"
+          locale="en-GB"
+          min="2026-11-23"
+          max="2027-11-27"
+          open-on-focus="false"
+          placement="bottom-end"
+        >
+          <input id="jump-date" value="2026-11-24" autocomplete="off">
+        </date-picker>
+      </div>
       <div class="picker-stage">
         <p class="range-heading" id="range-heading" aria-live="polite">Loading calendar…</p>
         <slot-picker
@@ -333,7 +386,7 @@
           layout="day"
           responsive
           min="2026-11-23"
-          max="2027-02-27"
+          max="2027-11-27"
           home-date="2026-11-23"
           locale="en-GB"
         ></slot-picker>
@@ -348,6 +401,11 @@
   </main>
   <p class="demo-links"><a href="./index.html">Back to the technical demos</a></p>
 
+  <script
+    src="https://cdn.jsdelivr.net/npm/@lekoala/date-picker@0.6.4/dist/date-picker.standalone.min.js"
+    integrity="sha384-ABKFpqI/WTaAi1N6Edrr6YqtLXCBrgvLcEzYNqwlqlvJhfVlI3vF2XUqyNWIWh8v"
+    crossorigin="anonymous"
+  ></script>
   <script src="../dist/slot-picker.js"></script>
   <script>
     const picker = document.querySelector("#booking-picker");
@@ -356,6 +414,8 @@
     const selectionOutput = document.querySelector("#selection-output");
     const confirmButton = document.querySelector("#confirm-button");
     const confirmation = document.querySelector("#confirmation");
+    const jumpRow = document.querySelector("#jump-row");
+    const jumpPicker = document.querySelector("#jump-picker");
 
     const dayFormatter = new Intl.DateTimeFormat("en-US", {
       weekday: "long",
@@ -419,6 +479,11 @@
       return utcDate(value).getUTCDay();
     }
 
+    function mondayOf(value) {
+      const shift = (weekdayOf(value) + 6) % 7;
+      return addDays(value, -shift);
+    }
+
     function weeklyTimes(date) {
       // The first week mirrors the wireframe exactly; the rest of the horizon
       // stays deterministic so navigation can be explored without a backend.
@@ -469,6 +534,30 @@
     }
 
     new MutationObserver(renderNumericStripDates).observe(picker, { childList: true, subtree: true });
+
+    if (!customElements.get("date-picker")) {
+      // The CDN enhancement is optional: availability navigation still works offline.
+      jumpRow.hidden = true;
+    } else {
+      let syncingJumpDate = false;
+      const setJumpDate = (date) => {
+        if (!date || jumpPicker.value === date) return;
+        syncingJumpDate = true;
+        jumpPicker.value = date;
+        syncingJumpDate = false;
+      };
+
+      jumpPicker.isDateDisabled = (date) => weekdayOf(date) === 0;
+      jumpPicker.addEventListener("valuechange", (event) => {
+        if (syncingJumpDate || !event.detail.value) return;
+        // A far jump should land on the week containing the chosen date, not
+        // on a window that merely ends with it because `goTo()` shifted minimally.
+        picker.configure({ start: mondayOf(event.detail.value) });
+        const resolved = picker.goTo(event.detail.value);
+        if (resolved && resolved !== event.detail.value) setJumpDate(resolved);
+      });
+      picker.addEventListener("daychange", (event) => setJumpDate(event.detail.activeDate));
+    }
 
     function reserveRangeHeadingSpace() {
       pickerStage.style.setProperty("--range-heading-block-size", `${rangeHeading.offsetHeight}px`);
