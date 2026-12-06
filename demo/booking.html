@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="fr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Démo de prise de créneau</title>
+  <title>Booking slot demo</title>
   <!-- Built artifacts: run `bun run build` first, then open this file
        directly (no web server required) or serve it with `bun run dev`. -->
   <link rel="stylesheet" href="../dist/slot-picker.css">
@@ -321,15 +321,15 @@
       <div class="avatar" aria-hidden="true">CL</div>
       <div>
         <h1 id="profile-name">Camille Laurent</h1>
-        <p>Compte invité · géré par Sophie Martin</p>
-        <p class="current">Actuellement&nbsp;: lundi 23 novembre à 17:15</p>
+        <p>Guest account · managed by Sophie Martin</p>
+        <p class="current">Current slot: Monday, November 23 at 17:15</p>
       </div>
     </header>
 
     <section class="booking-panel" aria-labelledby="booking-title">
-      <h2 id="booking-title">Nouveau créneau</h2>
+      <h2 id="booking-title">New slot</h2>
       <div class="picker-stage">
-        <p class="range-heading" id="range-heading" aria-live="polite">Chargement du calendrier…</p>
+        <p class="range-heading" id="range-heading" aria-live="polite">Loading calendar…</p>
         <slot-picker
           id="booking-picker"
           start="2026-11-23"
@@ -340,18 +340,18 @@
           min="2026-11-23"
           max="2027-02-27"
           home-date="2026-11-23"
-          locale="fr"
+          locale="en"
         ></slot-picker>
       </div>
 
       <div class="selection-bar">
-        <output id="selection-output" aria-live="polite">Choisissez un jour puis un horaire.</output>
-        <button class="confirm" id="confirm-button" type="button" disabled>Confirmer ce créneau</button>
+        <output id="selection-output" aria-live="polite">Choose a day, then a time.</output>
+        <button class="confirm" id="confirm-button" type="button" disabled>Confirm this slot</button>
       </div>
       <p class="confirmation" id="confirmation" role="status" hidden></p>
     </section>
   </main>
-  <p class="demo-links"><a href="./index.html">Retour aux démos techniques</a></p>
+  <p class="demo-links"><a href="./index.html">Back to the technical demos</a></p>
 
   <script src="../dist/slot-picker.js"></script>
   <script>
@@ -362,34 +362,15 @@
     const confirmButton = document.querySelector("#confirm-button");
     const confirmation = document.querySelector("#confirmation");
 
-    picker.messages = {
-      previous: "Jours précédents",
-      next: "Jours suivants",
-      home: "Retour au début",
-      nextAvailability: "Prochain créneau disponible",
-      showMore: "Voir plus de disponibilités",
-      showLess: "Voir moins",
-      loading: "Chargement des disponibilités",
-      error: "Les disponibilités n'ont pas pu être chargées",
-      empty: "Aucune disponibilité",
-      closed: "Fermé",
-      rangeEmptyTitle: "Aucun créneau disponible sur cette période",
-      rangeEmptyDescription: "Du {start} au {end}",
-      rangeEmptyNext: "Voir la période suivante",
-      oneSlot: "1 créneau",
-      manySlots: "{n} créneaux",
-      days: "Jours"
-    };
-
-    const dayFormatter = new Intl.DateTimeFormat("fr-FR", {
+    const dayFormatter = new Intl.DateTimeFormat("en-US", {
       weekday: "long",
       day: "numeric",
       month: "long",
       timeZone: "UTC"
     });
-    const dayNumberFormatter = new Intl.DateTimeFormat("fr-FR", { day: "numeric", timeZone: "UTC" });
-    const monthFormatter = new Intl.DateTimeFormat("fr-FR", { month: "long", timeZone: "UTC" });
-    const fullRangeFormatter = new Intl.DateTimeFormat("fr-FR", {
+    const dayNumberFormatter = new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone: "UTC" });
+    const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
+    const fullRangeFormatter = new Intl.DateTimeFormat("en-US", {
       day: "numeric",
       month: "long",
       timeZone: "UTC"
@@ -409,27 +390,24 @@
     function updateRangeHeading() {
       const range = picker.range;
       if (!range.start || !range.end) {
-        rangeHeading.textContent = "Calendrier indisponible";
+        rangeHeading.textContent = "Calendar unavailable";
         return;
       }
       const start = utcDate(range.start);
       const end = utcDate(range.end);
       const sameMonth = start.getUTCMonth() === end.getUTCMonth();
-      const label = range.dayCount === 6
-        ? `Semaine du ${dayNumberFormatter.format(start)} au ${dayNumberFormatter.format(end)} ${monthFormatter.format(end)}`
-        : `Créneaux du ${fullRangeFormatter.format(start)} au ${fullRangeFormatter.format(end)}`;
-      rangeHeading.textContent = sameMonth || range.dayCount !== 6
-        ? label
-        : `Semaine du ${fullRangeFormatter.format(start)} au ${fullRangeFormatter.format(end)}`;
-    }
-
-    function capitalize(value) {
-      return value.charAt(0).toUpperCase() + value.slice(1);
+      if (range.dayCount === 6) {
+        rangeHeading.textContent = sameMonth
+          ? `Week of ${monthFormatter.format(end)} ${dayNumberFormatter.format(start)}–${dayNumberFormatter.format(end)}`
+          : `Week of ${fullRangeFormatter.format(start)} – ${fullRangeFormatter.format(end)}`;
+      } else {
+        rangeHeading.textContent = `Slots from ${fullRangeFormatter.format(start)} to ${fullRangeFormatter.format(end)}`;
+      }
     }
 
     function describeSelection(value) {
       const [date, time] = value.split("T");
-      return `${capitalize(dayFormatter.format(utcDate(date)))} à ${time}`;
+      return `${dayFormatter.format(utcDate(date))} at ${time}`;
     }
 
     function pause(duration, signal) {
@@ -501,15 +479,15 @@
     });
     picker.addEventListener("slotactivate", (event) => {
       const label = describeSelection(event.detail.value);
-      selectionOutput.innerHTML = `Nouveau créneau&nbsp;: <strong>${label}</strong>`;
+      selectionOutput.innerHTML = `New slot: <strong>${label}</strong>`;
       confirmButton.disabled = false;
       confirmation.hidden = true;
     });
 
     confirmButton.addEventListener("click", () => {
       if (!picker.value) return;
-      confirmation.textContent = `Créneau confirmé pour ${describeSelection(picker.value)}.`;
       confirmation.hidden = false;
+      confirmation.textContent = `Slot confirmed for ${describeSelection(picker.value)}.`;
     });
 
     requestAnimationFrame(() => {

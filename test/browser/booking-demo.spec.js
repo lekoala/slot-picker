@@ -4,19 +4,44 @@ test("booking demo selects a simulated slot and navigates weeks", async ({ page 
   await page.goto("/demo/booking.html");
 
   const picker = page.locator("#booking-picker");
-  await expect(page.locator("#range-heading")).toHaveText(/Semaine du 23 au 28 novembre/);
+  await expect(page.locator("#range-heading")).toHaveText(/Week of November 23–28/);
   await expect(picker.locator(".sp-strip-day")).toHaveCount(6);
   await expect(picker.locator('.sp-strip-day[data-date="2026-11-24"]')).toHaveAttribute(
     "aria-pressed",
     "true",
   );
 
+  await picker.locator('.sp-strip-day[data-date="2026-11-23"]').click();
+  await expect(picker.locator('.sp-panel-slots .sp-slot[data-value="2026-11-23T17:15"]')).toHaveCount(0);
+
+  await picker.locator('.sp-strip-day[data-date="2026-11-24"]').click();
   await picker.locator('.sp-panel-slots .sp-slot[data-value="2026-11-24T08:30"]').click();
   await expect(picker).toHaveAttribute("value", "2026-11-24T08:30");
-  await expect(page.locator("#selection-output")).toContainText("Mardi 24 novembre à 08:30");
+  await expect(page.locator("#selection-output")).toContainText("Tuesday, November 24 at 08:30");
   await expect(page.locator("#confirm-button")).toBeEnabled();
 
+  await page.locator("#confirm-button").click();
+  await expect(page.locator("#confirmation")).toHaveAttribute("role", "status");
+  await expect(page.locator("#confirmation")).toContainText(
+    "Slot confirmed for Tuesday, November 24 at 08:30.",
+  );
+
   await picker.locator(".sp-nav-next").click();
-  await expect(page.locator("#range-heading")).toHaveText(/Semaine du 30 novembre au 5 décembre/);
+  await expect(page.locator("#range-heading")).toHaveText(/Week of November 30.+December 5/);
   await expect(picker).toHaveAttribute("value", "2026-11-24T08:30");
+});
+
+test("booking demo reserves wrapped range heading space on narrow screens", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto("/demo/booking.html");
+
+  const picker = page.locator("#booking-picker");
+  await expect(picker.locator(".sp-strip-day")).toHaveCount(3);
+  await expect(page.locator("#range-heading")).toHaveText(/Slots from November 23 to November 25/);
+
+  const headingBox = await page.locator("#range-heading").boundingBox();
+  const firstDayBox = await picker.locator(".sp-strip-day").first().boundingBox();
+  expect(headingBox).not.toBeNull();
+  expect(firstDayBox).not.toBeNull();
+  expect(headingBox.y + headingBox.height).toBeLessThanOrEqual(firstDayBox.y + 1);
 });
