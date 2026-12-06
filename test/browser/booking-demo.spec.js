@@ -58,6 +58,7 @@ test("booking demo reserves wrapped range heading space on narrow screens", asyn
   const picker = page.locator("#booking-picker");
   await expect(picker.locator(".sp-strip-day")).toHaveCount(3);
   await expect(page.locator("#range-heading")).toHaveText(/Slots from November 23 to November 25/);
+  await expect(picker.locator(".sp-panel-slots .sp-slot").first()).toBeVisible();
 
   const headingBox = await page.locator("#range-heading").boundingBox();
   const firstDayBox = await picker.locator(".sp-strip-day").first().boundingBox();
