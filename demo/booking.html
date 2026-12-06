@@ -184,17 +184,12 @@
       text-transform: capitalize;
     }
 
-    /* The wireframe uses numeric day cards. Clipping is visual only: the full
-       formatted date stays available to assistive technology. */
     slot-picker .sp-strip-date {
       display: block;
-      max-inline-size: 2ch;
       margin-inline: auto;
-      overflow: hidden;
       color: #2f424d;
       font-size: clamp(1.15rem, 3vw, 1.65rem);
       line-height: 1.15;
-      white-space: nowrap;
     }
 
     slot-picker .sp-strip-day[data-closed] {
@@ -463,6 +458,17 @@
         return days;
       }
     };
+
+    // The wireframe uses numeric day cards. Rewriting the light-DOM label keeps
+    // single-digit days exact; CSS clipping cannot adapt to one versus two digits.
+    function renderNumericStripDates() {
+      for (const label of picker.querySelectorAll(".sp-strip-date")) {
+        const day = label.closest("[data-date]")?.getAttribute("data-date")?.slice(-2).replace(/^0/, "") || "";
+        if (day && label.textContent !== day) label.textContent = day;
+      }
+    }
+
+    new MutationObserver(renderNumericStripDates).observe(picker, { childList: true, subtree: true });
 
     function reserveRangeHeadingSpace() {
       pickerStage.style.setProperty("--range-heading-block-size", `${rangeHeading.offsetHeight}px`);
