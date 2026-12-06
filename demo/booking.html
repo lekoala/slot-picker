@@ -565,16 +565,17 @@
         jumpError.textContent = "";
       };
       const updateJumpError = () => {
-        if (jumpInput.validity.valid) {
+        if (jumpInput.getAttribute("aria-invalid") !== "true") {
           clearJumpError();
           return;
         }
         jumpError.hidden = false;
         jumpError.textContent = jumpInput.validationMessage;
       };
-      jumpInput.addEventListener("input", clearJumpError);
-      jumpInput.addEventListener("change", updateJumpError);
-      jumpInput.addEventListener("blur", updateJumpError);
+      new MutationObserver(updateJumpError).observe(jumpInput, {
+        attributes: true,
+        attributeFilter: ["aria-invalid"]
+      });
 
       let syncingJumpDate = false;
       const setJumpDate = (date) => {
@@ -587,7 +588,6 @@
       jumpPicker.isDateDisabled = (date) => weekdayOf(date) === 0;
       jumpPicker.addEventListener("valuechange", (event) => {
         if (syncingJumpDate || !event.detail.value) return;
-        clearJumpError();
         // A far jump should land on the week containing the chosen date, not
         // on a window that merely ends with it because `goTo()` shifted minimally.
         picker.configure({ start: mondayOf(event.detail.value) });
