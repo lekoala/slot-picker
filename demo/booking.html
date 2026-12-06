@@ -1,0 +1,632 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Booking slot demo</title>
+  <!-- Built artifacts: run `bun run build` first, then open this file
+       directly (no web server required) or serve it with `bun run dev`. -->
+  <link rel="stylesheet" href="../dist/slot-picker.css">
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f4f7f8;
+      color: #20303a;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: clamp(1rem, 3vw, 3rem);
+    }
+
+    button { font: inherit; }
+
+    .booking-demo {
+      max-inline-size: 46rem;
+      margin-inline: auto;
+      overflow: hidden;
+      border: 1px solid #e1e8eb;
+      border-radius: 1.25rem;
+      background: #fff;
+      box-shadow: 0 20px 60px rgb(32 48 58 / 0.08);
+    }
+
+    .profile {
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+      padding: clamp(1.25rem, 3vw, 2rem);
+      border-block-end: 1px solid #e1e8eb;
+    }
+
+    .avatar {
+      display: grid;
+      flex: 0 0 auto;
+      place-items: center;
+      inline-size: 4.3rem;
+      block-size: 4.3rem;
+      border-radius: 50%;
+      background: #6843ad;
+      color: #fff;
+      font-size: 1.45rem;
+      font-weight: 650;
+      letter-spacing: 0.02em;
+    }
+
+    .profile h1 {
+      margin: 0 0 0.3rem;
+      font-size: clamp(1.35rem, 3vw, 1.7rem);
+      line-height: 1.15;
+    }
+
+    .profile p {
+      margin: 0;
+      color: #607582;
+      font-size: 1rem;
+      line-height: 1.45;
+    }
+
+    .profile .current {
+      margin-block-start: 0.15rem;
+      color: #2f424d;
+      font-weight: 600;
+    }
+
+    .booking-panel {
+      padding: clamp(1.25rem, 3vw, 2rem);
+    }
+
+    .booking-panel > h2 {
+      margin: 0 0 1.35rem;
+      font-size: clamp(1.55rem, 3vw, 2rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+
+    .jump-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem 0.7rem;
+      align-items: center;
+      justify-content: flex-end;
+      margin-block: -0.35rem 1rem;
+    }
+
+    .jump-row[hidden] { display: none; }
+
+    .jump-row label {
+      color: #4d6572;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .jump-row date-picker {
+      --dp-accent: #217dac;
+      --dp-accent-fg: #fff;
+      --dp-radius: 0.75rem;
+      inline-size: 11.5rem;
+    }
+
+    .jump-row date-picker > input {
+      block-size: 2.5rem;
+      border: 1.5px solid #cbd7dd;
+      border-radius: 999px;
+      padding-inline: 1rem calc(var(--dp-picker-button-size) + 0.5rem);
+      background: #fff;
+      color: #2f424d;
+      font: inherit;
+    }
+
+    .jump-row date-picker > input[aria-invalid="true"] {
+      border-color: #b42318;
+    }
+
+    .jump-row date-picker > input:focus-visible {
+      outline: 2px solid #217dac;
+      outline-offset: 2px;
+    }
+
+    .jump-error {
+      flex: 1 0 100%;
+      margin: 0;
+      color: #b42318;
+      font-size: 0.85rem;
+      line-height: 1.3;
+      text-align: end;
+    }
+
+    .picker-stage {
+      position: relative;
+    }
+
+    .range-heading {
+      position: absolute;
+      inset-block-start: 0;
+      inset-inline: 3rem;
+      z-index: 1;
+      display: grid;
+      align-content: center;
+      min-block-size: var(--sp-nav-size, 2.25rem);
+      margin: 0;
+      color: #2f424d;
+      font-size: clamp(1rem, 2.5vw, 1.2rem);
+      font-weight: 650;
+      line-height: 1.35;
+      text-align: center;
+      pointer-events: none;
+    }
+
+    slot-picker {
+      --sp-bg: #fff;
+      --sp-fg: #20303a;
+      --sp-muted: #607582;
+      --sp-border: #cbd7dd;
+      --sp-hover: #f0f5f7;
+      --sp-accent: #217dac;
+      --sp-accent-fg: #fff;
+      --sp-accent-soft: #dff1f8;
+      --sp-radius: 0.9rem;
+      --sp-gap: 0.65rem;
+      --sp-day-gap: 0.65rem;
+      --sp-nav-size: 2.25rem;
+      --sp-slot-block-size: 3rem;
+      --sp-slot-bg: #fff;
+      --sp-slot-fg: #2f424d;
+      --sp-slot-border: #cbd7dd;
+      --sp-slot-hover-bg: #eef7fa;
+      --sp-slot-selected-bg: #217dac;
+      --sp-slot-selected-fg: #fff;
+      --sp-slot-columns: 4;
+    }
+
+    /* Put the existing navigation buttons on their own row so the demo can
+       place its range label between them, like a booking application would. */
+    slot-picker .sp-projection {
+      grid-template-columns: var(--sp-nav-size) minmax(0, 1fr) var(--sp-nav-size);
+      grid-template-areas:
+        "prev range next"
+        "content content content";
+      /* The external label is absolutely positioned, so reserve its measured
+         height in the nav row instead of letting wrapped text overlap days. */
+      grid-template-rows: max(var(--sp-nav-size), var(--range-heading-block-size, var(--sp-nav-size))) auto;
+      row-gap: 1.15rem;
+    }
+
+    slot-picker .sp-nav-prev { grid-area: prev; }
+    slot-picker .sp-nav-next { grid-area: next; }
+    slot-picker .sp-content { grid-area: content; }
+
+    slot-picker .sp-nav {
+      margin-block-start: 0;
+      border: 0;
+      color: #4d6572;
+    }
+
+    slot-picker .sp-daystrip {
+      gap: 0.65rem;
+      margin-block-end: 1.35rem;
+    }
+
+    slot-picker .sp-strip-day {
+      align-content: center;
+      min-block-size: 5.35rem;
+      padding-block: 0.7rem;
+      border-width: 1.5px;
+      border-radius: 0.9rem;
+      background: #fff;
+      transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
+    }
+
+    slot-picker .sp-strip-day:hover {
+      background: #f5f9fa;
+    }
+
+    slot-picker .sp-strip-day[aria-pressed="true"] {
+      border-color: #79b8d2;
+      background: var(--sp-accent-soft);
+    }
+
+    slot-picker .sp-strip-weekday {
+      color: #4d6572;
+      font-size: clamp(0.82rem, 2vw, 1rem);
+      font-weight: 500;
+      text-transform: capitalize;
+    }
+
+    slot-picker .sp-strip-date {
+      display: block;
+      margin-inline: auto;
+      color: #2f424d;
+      font-size: clamp(1.15rem, 3vw, 1.65rem);
+      line-height: 1.15;
+    }
+
+    slot-picker .sp-strip-day[data-closed] {
+      opacity: 0.38;
+    }
+
+    /* This interface uses the strip only as a date chooser. The accessible
+       count remains in the visually-hidden text, while the visual count is hidden. */
+    slot-picker .sp-strip-count {
+      display: none;
+    }
+
+    slot-picker .sp-panel-header {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+
+    slot-picker .sp-panel-slots {
+      gap: 0.8rem;
+    }
+
+    slot-picker .sp-slot {
+      border-width: 1.5px;
+      border-radius: 999px;
+      font-weight: 550;
+      letter-spacing: 0.01em;
+    }
+
+    slot-picker .sp-slot-time::before {
+      content: "";
+      inline-size: 0.55rem;
+      block-size: 0.55rem;
+      flex: 0 0 auto;
+      margin-inline-end: 0.55rem;
+      border-radius: 50%;
+      background: #6f838e;
+    }
+
+    slot-picker .sp-slot[aria-selected="true"] .sp-slot-time::before {
+      background: currentColor;
+    }
+
+    slot-picker .sp-day-empty {
+      min-block-size: 7rem;
+      border: 1.5px dashed var(--sp-border);
+      border-radius: var(--sp-radius);
+    }
+
+    .selection-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      align-items: center;
+      justify-content: space-between;
+      margin-block-start: 1.5rem;
+      padding-block-start: 1.25rem;
+      border-block-start: 1px solid #e1e8eb;
+    }
+
+    .selection-bar output {
+      color: #4d6572;
+      line-height: 1.4;
+    }
+
+    .selection-bar output strong {
+      color: #20303a;
+    }
+
+    .confirm {
+      border: 0;
+      border-radius: 999px;
+      padding: 0.75rem 1.25rem;
+      background: #217dac;
+      color: #fff;
+      font-weight: 650;
+      cursor: pointer;
+    }
+
+    .confirm:disabled {
+      cursor: not-allowed;
+      opacity: 0.45;
+    }
+
+    .confirm:focus-visible {
+      outline: 2px solid #20303a;
+      outline-offset: 2px;
+    }
+
+    .confirmation {
+      margin-block-start: 1rem;
+      padding: 0.85rem 1rem;
+      border-radius: 0.75rem;
+      background: #e9f7ee;
+      color: #25623a;
+      font-weight: 600;
+    }
+
+    .confirmation[hidden] { display: none; }
+
+    .demo-links {
+      max-inline-size: 46rem;
+      margin: 1rem auto 0;
+      color: #607582;
+      font-size: 0.95rem;
+      text-align: center;
+    }
+
+    @media (max-width: 520px) {
+      body { padding: 0; }
+      .booking-demo { min-block-size: 100vh; border: 0; border-radius: 0; }
+      .profile { align-items: start; }
+      .avatar { inline-size: 3.5rem; block-size: 3.5rem; font-size: 1.15rem; }
+      slot-picker { --sp-slot-columns: 2; }
+      .jump-row { align-items: stretch; flex-direction: column; }
+      .jump-row date-picker { inline-size: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="booking-demo" aria-labelledby="profile-name">
+    <header class="profile">
+      <div class="avatar" aria-hidden="true">CL</div>
+      <div>
+        <h1 id="profile-name">Camille Laurent</h1>
+        <p>Guest account · managed by Sophie Martin</p>
+        <p class="current">Current slot: Monday, November 23 at 17:15</p>
+      </div>
+    </header>
+
+    <section class="booking-panel" aria-labelledby="booking-title">
+      <h2 id="booking-title">New slot</h2>
+      <div class="jump-row" id="jump-row">
+        <label for="jump-date">Jump to a date</label>
+        <date-picker
+          id="jump-picker"
+          locale="en-GB"
+          min="2026-11-23"
+          max="2027-11-27"
+          open-on-focus="false"
+          placement="bottom-end"
+        >
+          <input id="jump-date" value="2026-11-24" autocomplete="off">
+        </date-picker>
+        <p class="jump-error" id="jump-error" role="alert" hidden></p>
+      </div>
+      <div class="picker-stage">
+        <p class="range-heading" id="range-heading" aria-live="polite">Loading calendar…</p>
+        <slot-picker
+          id="booking-picker"
+          start="2026-11-23"
+          active-date="2026-11-24"
+          day-count="6"
+          layout="day"
+          responsive
+          min="2026-11-23"
+          max="2027-11-27"
+          home-date="2026-11-23"
+          locale="en-GB"
+        ></slot-picker>
+      </div>
+
+      <div class="selection-bar">
+        <output id="selection-output" aria-live="polite">Choose a day, then a time.</output>
+        <button class="confirm" id="confirm-button" type="button" disabled>Confirm this slot</button>
+      </div>
+      <p class="confirmation" id="confirmation" role="status" hidden></p>
+    </section>
+  </main>
+  <p class="demo-links"><a href="./index.html">Back to the technical demos</a></p>
+
+  <script
+    src="https://cdn.jsdelivr.net/npm/@lekoala/date-picker@0.6.4/dist/date-picker.standalone.min.js"
+    integrity="sha384-ABKFpqI/WTaAi1N6Edrr6YqtLXCBrgvLcEzYNqwlqlvJhfVlI3vF2XUqyNWIWh8v"
+    crossorigin="anonymous"
+  ></script>
+  <script src="../dist/slot-picker.js"></script>
+  <script>
+    const picker = document.querySelector("#booking-picker");
+    const pickerStage = document.querySelector(".picker-stage");
+    const rangeHeading = document.querySelector("#range-heading");
+    const selectionOutput = document.querySelector("#selection-output");
+    const confirmButton = document.querySelector("#confirm-button");
+    const confirmation = document.querySelector("#confirmation");
+    const jumpRow = document.querySelector("#jump-row");
+    const jumpPicker = document.querySelector("#jump-picker");
+    const jumpInput = document.querySelector("#jump-date");
+    const jumpError = document.querySelector("#jump-error");
+
+    const dayFormatter = new Intl.DateTimeFormat("en-US", {
+      weekday: "long",
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC"
+    });
+    const dayNumberFormatter = new Intl.DateTimeFormat("en-US", { day: "numeric", timeZone: "UTC" });
+    const monthFormatter = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
+    const fullRangeFormatter = new Intl.DateTimeFormat("en-US", {
+      day: "numeric",
+      month: "long",
+      timeZone: "UTC"
+    });
+
+    function utcDate(value) {
+      const [year, month, day] = value.split("-").map(Number);
+      return new Date(Date.UTC(year, month - 1, day));
+    }
+
+    function addDays(value, amount) {
+      const date = utcDate(value);
+      date.setUTCDate(date.getUTCDate() + amount);
+      return date.toISOString().slice(0, 10);
+    }
+
+    function updateRangeHeading() {
+      const range = picker.range;
+      if (!range.start || !range.end) {
+        rangeHeading.textContent = "Calendar unavailable";
+        return;
+      }
+      const start = utcDate(range.start);
+      const end = utcDate(range.end);
+      const sameMonth = start.getUTCMonth() === end.getUTCMonth();
+      if (range.dayCount === 6) {
+        rangeHeading.textContent = sameMonth
+          ? `Week of ${monthFormatter.format(end)} ${dayNumberFormatter.format(start)}–${dayNumberFormatter.format(end)}`
+          : `Week of ${fullRangeFormatter.format(start)} – ${fullRangeFormatter.format(end)}`;
+      } else {
+        rangeHeading.textContent = `Slots from ${fullRangeFormatter.format(start)} to ${fullRangeFormatter.format(end)}`;
+      }
+    }
+
+    function describeSelection(value) {
+      const [date, time] = value.split("T");
+      return `${dayFormatter.format(utcDate(date))} at ${time}`;
+    }
+
+    function pause(duration, signal) {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, duration);
+        signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(new DOMException("Aborted", "AbortError"));
+        }, { once: true });
+      });
+    }
+
+    function weekdayOf(value) {
+      return utcDate(value).getUTCDay();
+    }
+
+    function mondayOf(value) {
+      const shift = (weekdayOf(value) + 6) % 7;
+      return addDays(value, -shift);
+    }
+
+    function weeklyTimes(date) {
+      // The first week mirrors the wireframe exactly; the rest of the horizon
+      // stays deterministic so navigation can be explored without a backend.
+      if (date === "2026-11-24") return ["08:30", "09:00", "10:00", "10:30", "16:00", "16:30", "17:00"];
+      const patterns = {
+        1: ["09:00", "10:30", "14:00", "16:00"],
+        2: ["08:30", "09:30", "11:00", "15:30", "16:30"],
+        3: ["08:45", "10:15", "13:30", "15:00", "17:30"],
+        4: ["09:15", "10:45", "14:15", "16:45"],
+        5: ["08:30", "11:30", "13:45", "16:15", "18:00"]
+      };
+      const times = patterns[weekdayOf(date)] || [];
+      const variation = Number(date.slice(-2)) % times.length;
+      return times.filter((_, index) => index !== variation || times.length <= 3);
+    }
+
+    picker.hiddenDays = [0];
+    picker.responsiveBreakpoints = [
+      { minWidth: 600, dayCount: 6 },
+      { minWidth: 500, dayCount: 5 },
+      { minWidth: 410, dayCount: 4 },
+      { minWidth: 300, dayCount: 3 },
+      { minWidth: 0, dayCount: 2 }
+    ];
+    picker.source = {
+      async load({ start, end, signal }) {
+        await pause(180, signal);
+        const days = [];
+        for (let date = start; date <= end; date = addDays(date, 1)) {
+          const weekday = weekdayOf(date);
+          days.push({
+            date,
+            closed: weekday === 6,
+            slots: weekday === 6 ? [] : weeklyTimes(date).map((time) => ({ start: time }))
+          });
+        }
+        return days;
+      }
+    };
+
+    // The wireframe uses numeric day cards. Rewriting the light-DOM label keeps
+    // single-digit days exact; CSS clipping cannot adapt to one versus two digits.
+    function renderNumericStripDates() {
+      for (const label of picker.querySelectorAll(".sp-strip-date")) {
+        const day = label.closest("[data-date]")?.getAttribute("data-date")?.slice(-2).replace(/^0/, "") || "";
+        if (day && label.textContent !== day) label.textContent = day;
+      }
+    }
+
+    new MutationObserver(renderNumericStripDates).observe(picker, { childList: true, subtree: true });
+
+    if (!customElements.get("date-picker")) {
+      // The CDN enhancement is optional: availability navigation still works offline.
+      jumpRow.hidden = true;
+    } else {
+      const describedBy = new Set((jumpInput.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean));
+      describedBy.add("jump-error");
+      jumpInput.setAttribute("aria-describedby", [...describedBy].join(" "));
+
+      const clearJumpError = () => {
+        jumpError.hidden = true;
+        jumpError.textContent = "";
+      };
+      const updateJumpError = () => {
+        if (jumpInput.getAttribute("aria-invalid") !== "true") {
+          clearJumpError();
+          return;
+        }
+        jumpError.hidden = false;
+        jumpError.textContent = jumpInput.validationMessage;
+      };
+      new MutationObserver(updateJumpError).observe(jumpInput, {
+        attributes: true,
+        attributeFilter: ["aria-invalid"]
+      });
+
+      let syncingJumpDate = false;
+      const setJumpDate = (date) => {
+        if (!date || jumpPicker.value === date) return;
+        syncingJumpDate = true;
+        jumpPicker.value = date;
+        syncingJumpDate = false;
+      };
+
+      jumpPicker.isDateDisabled = (date) => weekdayOf(date) === 0;
+      jumpPicker.addEventListener("valuechange", (event) => {
+        if (syncingJumpDate || !event.detail.value) return;
+        // A far jump should land on the week containing the chosen date, not
+        // on a window that merely ends with it because `goTo()` shifted minimally.
+        picker.configure({ start: mondayOf(event.detail.value) });
+        const resolved = picker.goTo(event.detail.value);
+        if (resolved && resolved !== event.detail.value) setJumpDate(resolved);
+      });
+      picker.addEventListener("daychange", (event) => setJumpDate(event.detail.activeDate));
+    }
+
+    function reserveRangeHeadingSpace() {
+      pickerStage.style.setProperty("--range-heading-block-size", `${rangeHeading.offsetHeight}px`);
+    }
+
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(reserveRangeHeadingSpace).observe(rangeHeading);
+    }
+    window.addEventListener("resize", reserveRangeHeadingSpace);
+
+    picker.addEventListener("rangechange", () => {
+      updateRangeHeading();
+      requestAnimationFrame(reserveRangeHeadingSpace);
+    });
+    picker.addEventListener("slotactivate", (event) => {
+      const label = describeSelection(event.detail.value);
+      selectionOutput.innerHTML = `New slot: <strong>${label}</strong>`;
+      confirmButton.disabled = false;
+      confirmation.hidden = true;
+    });
+
+    confirmButton.addEventListener("click", () => {
+      if (!picker.value) return;
+      confirmation.hidden = false;
+      confirmation.textContent = `Slot confirmed for ${describeSelection(picker.value)}.`;
+    });
+
+    requestAnimationFrame(() => {
+      updateRangeHeading();
+      reserveRangeHeadingSpace();
+    });
+  </script>
+</body>
+</html>
