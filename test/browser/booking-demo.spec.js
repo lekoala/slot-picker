@@ -1,4 +1,23 @@
+import { join } from "node:path";
 import { expect, test } from "@playwright/test";
+
+const DATE_PICKER_CDN =
+  "https://cdn.jsdelivr.net/npm/@lekoala/date-picker@0.6.4/dist/date-picker.standalone.min.js";
+const DATE_PICKER_LOCAL = join(
+  process.cwd(),
+  "node_modules/@lekoala/date-picker/dist/date-picker.standalone.min.js",
+);
+
+// Keep the CDN integration test deterministic; the artifact remains the exact pinned release.
+test.beforeEach(async ({ page }) => {
+  await page.route(DATE_PICKER_CDN, (route) =>
+    route.fulfill({
+      path: DATE_PICKER_LOCAL,
+      contentType: "text/javascript",
+      headers: { "access-control-allow-origin": "*" },
+    }),
+  );
+});
 
 test("booking demo selects a simulated slot and navigates weeks", async ({ page }) => {
   await page.goto("/demo/booking.html");
