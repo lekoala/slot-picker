@@ -1207,7 +1207,7 @@
         this.dispatchEvent(new CustomEvent("daychange", { detail: { activeDate: resolved } }));
       }
     }
-    async#load() {
+    async #load() {
       const request = ++this.#loadRequest;
       if (!this.source || !this.visibleDayCount) {
         this.#loading = false;
@@ -1225,7 +1225,7 @@
         const result = await this.#sourceController.load(range);
         if (request !== this.#loadRequest || result === null)
           return;
-        const days = Array.isArray(result) ? result : result && typeof result === "object" && ("days" in result) ? result.days : [];
+        const days = Array.isArray(result) ? result : result && typeof result === "object" && "days" in result ? result.days : [];
         this.#days = normalizeDays(days);
         if (request !== this.#loadRequest)
           return;

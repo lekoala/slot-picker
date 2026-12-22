@@ -19,7 +19,7 @@
   },
   "homepage": "https://github.com/lekoala/slot-picker",
   "bugs": "https://github.com/lekoala/slot-picker/issues",
-  "packageManager": "bun@1.4.3",
+  "packageManager": "bun@1.5.0",
   "keywords": [
     "slot-picker",
     "appointment",
