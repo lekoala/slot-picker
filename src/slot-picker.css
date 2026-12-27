@@ -39,9 +39,10 @@
     var(--sp-gap)
   );
   --sp-footer-block-size: 2.5rem;
-  /* Reserved height, gap included, for the `home` shortcut when `home-date` is
-     configured. `0` reserves nothing: the row then only exists with its button. */
-  --sp-shortcuts-block-size: 3rem;
+  /* Reserved outer height, gap included, for the `home` shortcut when
+     `home-date` is configured. `0` reserves nothing: the row then only exists
+     with its button. */
+  --sp-shortcuts-block-size: calc(2.5rem + var(--sp-gap));
   --sp-collapsed-block-size: calc(
     var(--sp-day-header-block-size) +
     var(--sp-collapsed-body-block-size) +
@@ -149,7 +150,7 @@ slot-picker:not([layout="day"]) .sp-content {
 /* Keep the wrapper present (empty when `homeDate` is visible) so the shortcut
    appearing never shifts the content below. */
 slot-picker[home-date] .sp-shortcuts {
-  min-block-size: var(--sp-shortcuts-block-size, 3rem);
+  min-block-size: var(--sp-shortcuts-block-size, calc(2.5rem + var(--sp-gap)));
 }
 
 .sp-home {
@@ -542,6 +543,7 @@ slot-picker[layout="day"] .sp-day-empty {
 }
 
 .sp-strip-count {
+  min-block-size: 1lh;
   max-inline-size: 100%;
   color: var(--sp-muted);
   font-size: 0.8rem;

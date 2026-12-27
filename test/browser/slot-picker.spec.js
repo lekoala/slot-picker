@@ -2547,11 +2547,12 @@ for (const layout of ["columns", "day"]) {
 test("the home shortcut can reserve no space until it is offered", async ({ page }) => {
   await page.goto("/demo/index.html");
   const result = await page.evaluate(async () => {
-    const measure = async (reserved) => {
+    const measure = async (reserved, gap = "0.5rem") => {
       const picker = document.createElement("slot-picker");
       picker.setAttribute("start", "2026-11-17");
       picker.setAttribute("home-date", "2026-11-17");
       picker.setAttribute("day-count", "3");
+      picker.style.setProperty("--sp-gap", gap);
       if (reserved !== null) picker.style.setProperty("--sp-shortcuts-block-size", reserved);
       picker.days = [{ date: "2026-11-17", slots: [{ start: "09:00" }] }];
       document.body.append(picker);
@@ -2564,13 +2565,128 @@ test("the home shortcut can reserve no space until it is offered", async ({ page
       await new Promise(requestAnimationFrame);
       return { atHome, away: below(), offered: Boolean(picker.querySelector(".sp-home")) };
     };
-    return { stable: await measure(null), compact: await measure("0") };
+    return { stable: await measure(null), compact: await measure("0"), wideGap: await measure(null, "2rem") };
   });
 
   // Default: the row is reserved, so nothing below ever moves.
   expect(result.stable.atHome).toBeGreaterThan(0);
   expect(Math.abs(result.stable.away - result.stable.atHome)).toBeLessThanOrEqual(1);
+  expect(result.wideGap.atHome).toBeGreaterThan(result.stable.atHome);
+  expect(Math.abs(result.wideGap.away - result.wideGap.atHome)).toBeLessThanOrEqual(1);
   expect(result.compact.atHome).toBe(0);
   expect(result.compact.offered).toBe(true);
   expect(result.compact.away).toBeGreaterThan(0);
+});
+
+for (const layout of ["columns", "day"]) {
+  test(`a failed reload keeps an answered sparse ${layout} day resolved`, async ({ page }) => {
+    await page.goto("/demo/index.html");
+    const result = await page.evaluate(async (layout) => {
+      const picker = document.createElement("slot-picker");
+      picker.setAttribute("start", "2026-11-17");
+      picker.setAttribute("day-count", "2");
+      picker.setAttribute("layout", layout);
+      const answers = [];
+      picker.source = () => new Promise((resolve, reject) => answers.push({ resolve, reject }));
+      document.body.append(picker);
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+      const claims = () => picker.textContent.includes("No availability");
+
+      await settle();
+      answers.at(-1).resolve([{ date: "2026-11-18", slots: [{ start: "09:00" }] }]);
+      await settle();
+      const answered = claims();
+      picker.reload();
+      await settle();
+      const reloading = claims();
+      answers.at(-1).reject(new Error("offline"));
+      await settle();
+      return { answered, reloading, failed: claims() };
+    }, layout);
+
+    expect(result).toEqual({ answered: true, reloading: true, failed: true });
+  });
+}
+
+test("falsy load and next rejections still publish the error state", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    const loadPicker = document.createElement("slot-picker");
+    loadPicker.setAttribute("start", "2026-11-17");
+    loadPicker.setAttribute("day-count", "2");
+    const loadEvents = [];
+    loadPicker.addEventListener("loaderror", (event) => loadEvents.push(event.detail.error));
+    let rejectLoad;
+    loadPicker.source = () =>
+      new Promise((_resolve, reject) => {
+        rejectLoad = reject;
+      });
+    document.body.append(loadPicker);
+    await settle();
+    rejectLoad(null);
+    await settle();
+
+    const nextPicker = document.createElement("slot-picker");
+    nextPicker.setAttribute("start", "2026-11-17");
+    nextPicker.setAttribute("day-count", "2");
+    const nextEvents = [];
+    nextPicker.addEventListener("loaderror", (event) => nextEvents.push(event.detail));
+    nextPicker.source = {
+      load: () => [{ date: "2026-11-17", slots: [{ start: "09:00" }] }],
+      next: () => Promise.reject(null),
+    };
+    document.body.append(nextPicker);
+    await settle();
+    await nextPicker.goToNextAvailability();
+    await settle();
+
+    return {
+      loadStatus: loadPicker.querySelector(".sp-status-error")?.textContent || "",
+      loadEmpty: Boolean(loadPicker.querySelector(".sp-range-empty")),
+      loadEvents,
+      nextStatus: nextPicker.querySelector(".sp-status-error")?.textContent || "",
+      nextKinds: nextEvents.map((detail) => detail.kind),
+      nextNull: nextEvents.every((detail) => detail.error === null),
+    };
+  });
+
+  expect(result).toEqual({
+    loadStatus: "Availability could not be loaded",
+    loadEmpty: false,
+    loadEvents: [null],
+    nextStatus: "Availability could not be loaded",
+    nextKinds: ["next"],
+    nextNull: true,
+  });
+});
+
+test("unknown strip counts keep the day strip height stable", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const host = document.createElement("div");
+    host.style.width = "500px";
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-11-17");
+    picker.setAttribute("day-count", "2");
+    picker.setAttribute("layout", "day");
+    const answers = [];
+    picker.source = () => new Promise((resolve) => answers.push(resolve));
+    host.append(picker);
+    document.body.append(host);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const height = () => picker.querySelector(".sp-daystrip").getBoundingClientRect().height;
+
+    await settle();
+    const loading = height();
+    answers.at(-1)([
+      { date: "2026-11-17", slots: [] },
+      { date: "2026-11-18", slots: [{ start: "09:00" }] },
+    ]);
+    await settle();
+    return { loading, loaded: height() };
+  });
+
+  expect(Math.abs(result.loaded - result.loading)).toBeLessThanOrEqual(1);
 });

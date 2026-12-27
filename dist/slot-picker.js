@@ -33,6 +33,13 @@
   function compareDates(a, b) {
     return a < b ? -1 : a > b ? 1 : 0;
   }
+  function civilDates(start, end) {
+    const dates = [];
+    for (let date = start;compareDates(date, end) <= 0; date = addDays(date, 1)) {
+      dates.push(date);
+    }
+    return dates;
+  }
   function weekdayIndex(value) {
     return toUtcDate(value).getUTCDay();
   }
@@ -710,6 +717,7 @@
       "lang"
     ];
     #days = [];
+    #answeredDates = new Set;
     #hiddenDays = [];
     #sourceController = new SlotSourceController;
     #messages = null;
@@ -941,6 +949,7 @@
     }
     set source(source) {
       this.#sourceController.source = source;
+      this.#answeredDates = new Set;
       if (this.isConnected)
         this.#load();
     }
@@ -994,7 +1003,7 @@
         } catch (error) {
           if (error instanceof DOMException && error.name === "AbortError")
             return null;
-          this.#error = error;
+          this.#error = { reason: error };
           this.#queueRender();
           this.dispatchEvent(new CustomEvent("loaderror", { detail: { ...this.range, after, kind: "next", error } }));
           return null;
@@ -1237,13 +1246,15 @@
         this.#days = normalizeDays(days);
         if (request !== this.#loadRequest)
           return;
+        for (const date of civilDates(range.start, range.end))
+          this.#answeredDates.add(date);
         this.dispatchEvent(new CustomEvent("loadend", { detail: { ...range, days: this.days } }));
       } catch (error) {
         if (request !== this.#loadRequest)
           return;
         if (error instanceof DOMException && error.name === "AbortError")
           return;
-        this.#error = error;
+        this.#error = { reason: error };
         this.dispatchEvent(new CustomEvent("loaderror", { detail: { ...range, error } }));
       } finally {
         if (request === this.#loadRequest) {
@@ -1316,7 +1327,7 @@
       const range = rangeDetail(dates);
       const invalid = range.dayCount === 0;
       const days = visibleDays(this.#days, dates);
-      const known = new Set(this.#days.map((day) => day.date));
+      const known = new Set([...this.#answeredDates, ...this.#days.map((day) => day.date)]);
       const unknown = new Set(this.#loading || this.#error ? dates.filter((date) => !known.has(date)) : []);
       const messages = resolveMessages(this.#messages);
       const locale = this.locale;

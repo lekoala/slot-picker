@@ -60,6 +60,19 @@ export function daysBetween(a, b) {
 }
 
 /**
+ * Inclusive civil dates between `start` and `end`. An inverted range is empty.
+ * @param {string} start
+ * @param {string} end
+ */
+export function civilDates(start, end) {
+  const dates = [];
+  for (let date = start; compareDates(date, end) <= 0; date = addDays(date, 1)) {
+    dates.push(date);
+  }
+  return dates;
+}
+
+/**
  * Inclusive end of `dayCount` consecutive civil days.
  * This is plain civil math, not the picker's range rule: a projection may
  * skip weekdays, so its civil envelope can be wider than its column count.
