@@ -1,5 +1,6 @@
 /**
- * Cut a release: bump, verify, rebuild, commit, tag, publish.
+ * Cut a release: bump or adopt a prepared version, verify, rebuild, commit,
+ * tag, publish.
  *
  * Package-manager lifecycle hooks are not a reliable guard here: npm skips
  * every script when `ignore-scripts` is set (the right default against
@@ -62,14 +63,19 @@ const manifestPath = new URL("../package.json", import.meta.url);
 const manifest = readFileSync(manifestPath, "utf8");
 const current = JSON.parse(manifest).version;
 const version = nextVersion(current);
+const prepared = version === current;
 if (run("git", ["tag", "--list", version]).trim()) fail(`tag ${version} already exists`);
-console.log(`release: ${current} -> ${version}${dryRun ? " (dry run)" : ""}`);
+console.log(
+  `release: ${current} -> ${version}${prepared ? " (already prepared)" : ""}${dryRun ? " (dry run)" : ""}`,
+);
 
 step("bun", ["run", "check"]);
 
 // Bump first, then rebuild: the bundle banner carries the version, so the
-// committed artifact and the published one can never disagree again.
-if (!dryRun) {
+// committed artifact and the published one can never disagree again. A release
+// PR may already have done both; an exact request for that version then tags
+// the current commit without creating a second, empty release commit.
+if (!dryRun && !prepared) {
   const bumped = manifest.replace(/("version":\s*)"[^"]+"/, `$1"${version}"`);
   if (bumped === manifest) fail("could not rewrite the version field");
   writeFileSync(manifestPath, bumped);
@@ -77,8 +83,11 @@ if (!dryRun) {
 step("bun", ["run", "build"]);
 
 const artifacts = ["package.json", "dist/slot-picker.js", "dist/slot-picker.css"];
+if (prepared && !dryRun && run("git", ["status", "--porcelain", "--", ...artifacts]).trim()) {
+  fail(`prepared release ${version} has stale artifacts; commit the rebuilt files first`);
+}
 step("git", ["add", ...artifacts]);
-step("git", ["commit", "-m", version]);
+if (!prepared) step("git", ["commit", "-m", version]);
 step("git", ["tag", version]);
 
 if (publish) step("npm", ["publish", ...(dryRun ? ["--dry-run"] : [])]);

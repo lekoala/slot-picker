@@ -1,0 +1,4 @@
+[test]
+# Browser specs use Playwright's runner (`bun run test:browser`); Bun's own
+# runner must not discover them during a bare `bun test`.
+pathIgnorePatterns = ["test/browser/**"]

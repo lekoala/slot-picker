@@ -13,7 +13,7 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Changed
 
 - The documented toolchain is Bun 1.5.0, with current dependencies.
-- Releases are cut by one explicit script that verifies, rebuilds, bumps, tags and publishes in a consistent order.
+- Releases are cut by one explicit script that verifies, rebuilds, bumps, tags and publishes in a consistent order; it can also finalize a version already prepared in a release PR without adding an empty commit.
 
 ### Fixed
 
@@ -26,6 +26,7 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Narrow empty columns render an en dash while keeping the complete empty-day sentence available to assistive technology.
 - Dates still loading or whose load failed no longer read as empty; only dates answered by the latest successful source response may be treated as known-empty.
 - Day strips reserve one line for an unknown count, and the home shortcut reservation follows the configured gap or collapses fully with `--sp-shortcuts-block-size: 0`.
+- A bare `bun test` no longer discovers the Playwright browser specs, which remain dedicated to `bun run test:browser`.
 
 ## [0.1.2] — 2026-09-21
 

@@ -416,15 +416,19 @@ state.
 
 ```bash
 bun run release patch      # or minor, major, or an exact version
+bun run release <version>  # when a release PR already prepared that version
 git push --follow-tags
 ```
 
 `bun run release` is the whole release: it refuses a dirty tree, a branch other
-than `master` and an existing tag, runs `bun run check`, bumps the version,
-rebuilds `dist/` so the bundle banner carries the new version, commits
-`package.json` plus the two committed artifacts, tags the bare version (no `v`
-prefix) and publishes. `--no-publish` stops after the tag, `--dry-run` prints
-the plan without touching anything.
+than `master` and an existing tag, runs `bun run check`, rebuilds `dist/` so
+the bundle banner carries the version, tags the bare version (no `v` prefix)
+and publishes. With `patch`, `minor`, `major` or a higher exact version it
+first bumps `package.json` and commits it with the two committed artifacts.
+When the exact requested version is already prepared in `package.json`, it
+verifies that the committed artifacts are current and tags the current commit
+without adding an empty release commit. `--no-publish` stops after the tag,
+`--dry-run` prints the plan without touching anything.
 
 It is a single script rather than npm/bun lifecycle hooks on purpose: `npm`
 skips every script when `ignore-scripts` is set, `bun publish` does not run
