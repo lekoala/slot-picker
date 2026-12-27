@@ -4,7 +4,7 @@ Notable changes to `@lekoala/slot-picker` are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.3] — 2026-12-28
 
 ### Added
 
@@ -66,7 +66,7 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Localized interface message packs and `Intl` date formatting.
 - Light-DOM theming through CSS custom properties and logical properties.
 
-[Unreleased]: https://github.com/lekoala/slot-picker/compare/0.1.2...HEAD
+[0.1.3]: https://github.com/lekoala/slot-picker/compare/0.1.2...0.1.3
 [0.1.2]: https://github.com/lekoala/slot-picker/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/lekoala/slot-picker/compare/0.1.0...0.1.1
 [0.1.0]: https://github.com/lekoala/slot-picker/releases/tag/0.1.0
