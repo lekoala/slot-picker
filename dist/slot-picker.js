@@ -505,6 +505,9 @@
   function dayEmpty(message) {
     return `<div class="sp-day-empty">${escapeHtml(message)}</div>`;
   }
+  function dayEmptyCompact(message) {
+    return `<div class="sp-day-empty"><span aria-hidden="true">–</span><span class="sp-visually-hidden">${escapeHtml(message)}</span></div>`;
+  }
   function slotCountText(count, messages) {
     if (count <= 0)
       return "–";
@@ -552,7 +555,8 @@
     expanded,
     noticeDisplay,
     messages,
-    locale
+    locale,
+    unknown = new Set
   }) {
     const formatterDay = dateTimeFormat(locale, { weekday: "short", ...UTC_FORMAT });
     const formatterDate = dateTimeFormat(locale, { day: "numeric", month: "short", ...UTC_FORMAT });
@@ -571,7 +575,8 @@
       const closed = Boolean(day.closed);
       let body;
       if (day.slots.length === 0) {
-        body = `${noticeContent}${dayEmpty(closed ? messages.closed : messages.empty)}`;
+        const state = unknown.has(day.date) ? dayEmpty("") : closed ? dayEmpty(messages.closed) : dayEmptyCompact(messages.empty);
+        body = `${noticeContent}${state}`;
       } else {
         const slots = day.slots;
         const slotMarkup = slots.map((slot, slotIndex) => {
@@ -613,7 +618,8 @@
     focusedValue,
     noticeDisplay,
     messages,
-    locale
+    locale,
+    unknown = new Set
   }) {
     const formatterStripDay = dateTimeFormat(locale, { weekday: "short", ...UTC_FORMAT2 });
     const formatterStripDate = dateTimeFormat(locale, {
@@ -634,12 +640,13 @@
       const pressed = day.date === active.date;
       const isToday = day.date === today;
       const closed = Boolean(day.closed);
-      const count = closed ? messages.closed : slotCountText(day.slots.length, messages);
+      const count = unknown.has(day.date) ? "" : closed ? messages.closed : slotCountText(day.slots.length, messages);
+      const label = formatterPanelDay.format(date);
       return `<button type="button" class="sp-strip-day" data-date="${escapeAttr(day.date)}" data-day-index="${dayIndex}" aria-pressed="${pressed ? "true" : "false"}"${isToday ? " data-today" : ""}${closed ? " data-closed" : ""} tabindex="${pressed ? 0 : -1}">
         <span class="sp-strip-weekday">${escapeHtml(formatterStripDay.format(date))}</span>
         <strong class="sp-strip-date">${escapeHtml(formatterStripDate.format(date))}</strong>
         <span class="sp-strip-count" aria-hidden="true">${escapeHtml(count)}</span>
-        <span class="sp-visually-hidden">${escapeHtml(`${formatterPanelDay.format(date)}: ${count}`)}</span>
+        <span class="sp-visually-hidden">${escapeHtml(count ? `${label}: ${count}` : label)}</span>
       </button>`;
     }).join("");
     const enabled = active.slots.filter((slot) => !slot.disabled).map((slot) => slotValue(active.date, slot.start));
@@ -652,7 +659,8 @@
     const activeClosed = Boolean(active.closed);
     let panelBody;
     if (active.slots.length === 0) {
-      panelBody = `${notice}${dayEmpty(activeClosed ? messages.closed : messages.empty)}`;
+      const message = activeClosed ? messages.closed : messages.empty;
+      panelBody = `${notice}${dayEmpty(unknown.has(active.date) ? "" : message)}`;
     } else {
       const slots = active.slots.map((slot, slotIndex) => {
         const slotVal = slotValue(active.date, slot.start);
@@ -1308,6 +1316,8 @@
       const range = rangeDetail(dates);
       const invalid = range.dayCount === 0;
       const days = visibleDays(this.#days, dates);
+      const known = new Set(this.#days.map((day) => day.date));
+      const unknown = new Set(this.#loading || this.#error ? dates.filter((date) => !known.has(date)) : []);
       const messages = resolveMessages(this.#messages);
       const locale = this.locale;
       const canPrevious = !invalid && stepStart(dates, -1, this.#hiddenDays, this.min, this.max) !== range.start;
@@ -1334,7 +1344,8 @@
           focusedValue: this.#focusedValue,
           noticeDisplay: this.noticeDisplay,
           messages,
-          locale
+          locale,
+          unknown
         }).html;
       } else {
         const rendered = renderColumns({
@@ -1345,7 +1356,8 @@
           expanded: this.expanded,
           noticeDisplay: this.noticeDisplay,
           messages,
-          locale
+          locale,
+          unknown
         });
         content = rendered.html;
         hasOverflow = rendered.hasOverflow;

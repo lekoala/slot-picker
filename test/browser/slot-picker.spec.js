@@ -1754,7 +1754,7 @@ test("a closed day keeps its column and shows Closed", async ({ page }) => {
   expect(result.closedFlag).toBe(true);
   expect(result.closedText).toBe("Closed");
   expect(result.openFlag).toBe(false);
-  expect(result.openText).toBe("No availability");
+  expect(result.openText).toBe("–No availability");
 });
 
 test("a window made only of closed days keeps the projection", async ({ page }) => {
@@ -1854,7 +1854,7 @@ test("closed days never change the column count", async ({ page }) => {
   expect(result.dayCountVar).toBe("5");
   expect(result.closedRendered).toBe(2);
   expect(result.closedText).toBe("Closed");
-  expect(result.openEmptyText).toBe("No availability");
+  expect(result.openEmptyText).toBe("–No availability");
 });
 
 test("hiddenDays keeps the column count and widens the civil envelope", async ({ page }) => {
@@ -2120,7 +2120,7 @@ test("the demo hides the weekend and keeps five stable columns", async ({ page }
   // The three states sit side by side: closed, open but empty, bookable.
   expect(result.closedCount).toBe(1);
   expect(result.emptyTexts).toContain("Closed");
-  expect(result.emptyTexts).toContain("No availability");
+  expect(result.emptyTexts).toContain("–No availability");
   expect(result.openSlots).toBeGreaterThan(0);
 });
 
@@ -2485,4 +2485,92 @@ test("messages ignores non-string overrides and exposes a getter", async ({ page
   expect(result.prev).toBe("Previous days");
   expect(result.next).toBe("Next days");
   expect(result.getter).toBe("Next days");
+});
+
+test("an empty day fits a narrow column and keeps its sentence for assistive tech", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const host = document.createElement("div");
+    host.style.width = "366px";
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-11-17");
+    picker.setAttribute("day-count", "4");
+    picker.messages = { empty: "Aucune disponibilité" };
+    picker.days = [{ date: "2026-11-18", slots: [{ start: "09:00" }] }];
+    host.append(picker);
+    document.body.append(host);
+    await new Promise(requestAnimationFrame);
+    const empty = picker.querySelector(".sp-day-empty");
+    return {
+      overflow: empty.scrollWidth - empty.clientWidth,
+      shown: empty.querySelector("[aria-hidden]").textContent,
+      spoken: empty.querySelector(".sp-visually-hidden").textContent,
+    };
+  });
+
+  expect(result).toEqual({ overflow: 0, shown: "–", spoken: "Aucune disponibilité" });
+});
+
+for (const layout of ["columns", "day"]) {
+  test(`a loading or failed ${layout} range never reads as empty`, async ({ page }) => {
+    await page.goto("/demo/index.html");
+    const result = await page.evaluate(async (layout) => {
+      const picker = document.createElement("slot-picker");
+      picker.setAttribute("start", "2026-11-17");
+      picker.setAttribute("day-count", "2");
+      picker.setAttribute("layout", layout);
+      const answers = [];
+      picker.source = () => new Promise((resolve, reject) => answers.push({ resolve, reject }));
+      document.body.append(picker);
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+      const claims = () => /No availability|–/.test(picker.textContent);
+
+      await settle();
+      const loading = claims();
+      answers.at(-1).reject(new Error("offline"));
+      await settle();
+      const failed = claims();
+      picker.reload();
+      await settle();
+      answers.at(-1).resolve([
+        { date: "2026-11-17", slots: [] },
+        { date: "2026-11-18", slots: [{ start: "09:00" }] },
+      ]);
+      await settle();
+      return { loading, failed, answered: claims() };
+    }, layout);
+
+    expect(result).toEqual({ loading: false, failed: false, answered: true });
+  });
+}
+
+test("the home shortcut can reserve no space until it is offered", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const measure = async (reserved) => {
+      const picker = document.createElement("slot-picker");
+      picker.setAttribute("start", "2026-11-17");
+      picker.setAttribute("home-date", "2026-11-17");
+      picker.setAttribute("day-count", "3");
+      if (reserved !== null) picker.style.setProperty("--sp-shortcuts-block-size", reserved);
+      picker.days = [{ date: "2026-11-17", slots: [{ start: "09:00" }] }];
+      document.body.append(picker);
+      await new Promise(requestAnimationFrame);
+      const below = () =>
+        picker.getBoundingClientRect().bottom -
+        picker.querySelector(".sp-projection").getBoundingClientRect().bottom;
+      const atHome = below();
+      picker.next();
+      await new Promise(requestAnimationFrame);
+      return { atHome, away: below(), offered: Boolean(picker.querySelector(".sp-home")) };
+    };
+    return { stable: await measure(null), compact: await measure("0") };
+  });
+
+  // Default: the row is reserved, so nothing below ever moves.
+  expect(result.stable.atHome).toBeGreaterThan(0);
+  expect(Math.abs(result.stable.away - result.stable.atHome)).toBeLessThanOrEqual(1);
+  expect(result.compact.atHome).toBe(0);
+  expect(result.compact.offered).toBe(true);
+  expect(result.compact.away).toBeGreaterThan(0);
 });

@@ -21,7 +21,9 @@ const UTC_FORMAT = { timeZone: "UTC" };
  * Day projection: a strip of days plus the slots of the consulted day.
  * The strip uses aria-pressed (consulted day), never aria-current="date".
  * Today stays independently discoverable via data-today.
- * @param {{visible:SlotDay[],activeDate:string,today:string,value:string,focusedValue:string,noticeDisplay:"inline"|"action"|"none",messages:DayMessages,locale:string}} options
+ * A day in `unknown` (still loading, or failed to load) shows no count and no
+ * empty message: it is not known to be empty.
+ * @param {{visible:SlotDay[],activeDate:string,today:string,value:string,focusedValue:string,noticeDisplay:"inline"|"action"|"none",messages:DayMessages,locale:string,unknown?:ReadonlySet<string>}} options
  */
 export function renderDay({
   visible,
@@ -32,6 +34,7 @@ export function renderDay({
   noticeDisplay,
   messages,
   locale,
+  unknown = new Set(),
 }) {
   const formatterStripDay = dateTimeFormat(locale, { weekday: "short", ...UTC_FORMAT });
   const formatterStripDate = dateTimeFormat(locale, {
@@ -59,12 +62,17 @@ export function renderDay({
         const pressed = day.date === active.date;
         const isToday = day.date === today;
         const closed = Boolean(day.closed);
-        const count = closed ? messages.closed : slotCountText(day.slots.length, messages);
+        const count = unknown.has(day.date)
+          ? ""
+          : closed
+            ? messages.closed
+            : slotCountText(day.slots.length, messages);
+        const label = formatterPanelDay.format(date);
         return `<button type="button" class="sp-strip-day" data-date="${escapeAttr(day.date)}" data-day-index="${dayIndex}" aria-pressed="${pressed ? "true" : "false"}"${isToday ? " data-today" : ""}${closed ? " data-closed" : ""} tabindex="${pressed ? 0 : -1}">
         <span class="sp-strip-weekday">${escapeHtml(formatterStripDay.format(date))}</span>
         <strong class="sp-strip-date">${escapeHtml(formatterStripDate.format(date))}</strong>
         <span class="sp-strip-count" aria-hidden="true">${escapeHtml(count)}</span>
-        <span class="sp-visually-hidden">${escapeHtml(`${formatterPanelDay.format(date)}: ${count}`)}</span>
+        <span class="sp-visually-hidden">${escapeHtml(count ? `${label}: ${count}` : label)}</span>
       </button>`;
       },
     )
@@ -90,7 +98,8 @@ export function renderDay({
 
   let panelBody;
   if (active.slots.length === 0) {
-    panelBody = `${notice}${dayEmpty(activeClosed ? messages.closed : messages.empty)}`;
+    const message = activeClosed ? messages.closed : messages.empty;
+    panelBody = `${notice}${dayEmpty(unknown.has(active.date) ? "" : message)}`;
   } else {
     const slots = active.slots
       .map(

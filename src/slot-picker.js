@@ -933,6 +933,10 @@ export class SlotPickerElement extends HTMLElement {
     const range = rangeDetail(dates);
     const invalid = range.dayCount === 0;
     const days = visibleDays(this.#days, dates);
+    // While loading, or after a failure, a projected day the source has not
+    // answered for is unknown. It must not read as "no availability".
+    const known = new Set(this.#days.map((day) => day.date));
+    const unknown = new Set(this.#loading || this.#error ? dates.filter((date) => !known.has(date)) : []);
     // Resolve at render time so `setDefaultMessages()` reaches live instances.
     const messages = resolveMessages(this.#messages);
     const locale = this.locale;
@@ -969,6 +973,7 @@ export class SlotPickerElement extends HTMLElement {
         noticeDisplay: this.noticeDisplay,
         messages,
         locale,
+        unknown,
       }).html;
     } else {
       const rendered = renderColumns({
@@ -980,6 +985,7 @@ export class SlotPickerElement extends HTMLElement {
         noticeDisplay: this.noticeDisplay,
         messages,
         locale,
+        unknown,
       });
       content = rendered.html;
       hasOverflow = rendered.hasOverflow;

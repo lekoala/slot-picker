@@ -172,7 +172,9 @@ past that floor. In `layout="day"`, only the empty state gets a baseline.
 
 When `home-date` is configured, the `.sp-shortcuts` wrapper stays in the DOM
 even while `homeDate` is already visible, so the shortcut appearing never shifts
-the page. Its reserved height is `--sp-shortcuts-block-size` (default `2.5rem`).
+the page. Its reserved height is `--sp-shortcuts-block-size` (default `3rem`, gap
+included). Set it to `0` to reserve nothing: no blank row under the picker, and
+the content below moves once when the shortcut appears.
 
 While collapsed, the "show more" control floats inside the reserved footer band
 instead of adding a row: a gradient (`--sp-more-fade-size`, `--sp-more-bg`)
