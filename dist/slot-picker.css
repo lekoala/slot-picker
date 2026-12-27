@@ -543,12 +543,19 @@ slot-picker[layout="day"] .sp-day-empty {
 }
 
 .sp-strip-count {
-  min-block-size: 1lh;
+  /* Approximate fallback; the exact line-height unit overrides it below. */
+  min-block-size: 1.2em;
   max-inline-size: 100%;
   color: var(--sp-muted);
   font-size: 0.8rem;
   text-align: center;
   overflow-wrap: anywhere;
+}
+
+@supports (min-block-size: 1lh) {
+  .sp-strip-count {
+    min-block-size: 1lh;
+  }
 }
 
 .sp-panel-header {

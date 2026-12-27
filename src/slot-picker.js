@@ -101,8 +101,8 @@ export class SlotPickerElement extends HTMLElement {
   /** @type {SlotDay[]} */
   #days = [];
   /**
-   * Dates covered by at least one successful source response, including
-   * omitted dates, which the response thereby answered as empty.
+   * Dates covered by the latest successful source response, including omitted
+   * dates, which the response thereby answered as empty.
    * @type {Set<string>}
    */
   #answeredDates = new Set();
@@ -844,7 +844,7 @@ export class SlotPickerElement extends HTMLElement {
           : [];
       this.#days = normalizeDays(/** @type {SlotDay[]} */ (days));
       if (request !== this.#loadRequest) return;
-      for (const date of civilDates(range.start, range.end)) this.#answeredDates.add(date);
+      this.#answeredDates = new Set(civilDates(range.start, range.end));
       this.dispatchEvent(new CustomEvent("loadend", { detail: { ...range, days: this.days } }));
     } catch (error) {
       // Stale errors (and stale loading resets) belong to a range nobody asked

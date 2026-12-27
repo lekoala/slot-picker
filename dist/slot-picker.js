@@ -1246,8 +1246,7 @@
         this.#days = normalizeDays(days);
         if (request !== this.#loadRequest)
           return;
-        for (const date of civilDates(range.start, range.end))
-          this.#answeredDates.add(date);
+        this.#answeredDates = new Set(civilDates(range.start, range.end));
         this.dispatchEvent(new CustomEvent("loadend", { detail: { ...range, days: this.days } }));
       } catch (error) {
         if (request !== this.#loadRequest)

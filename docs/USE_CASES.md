@@ -126,7 +126,7 @@ Acceptance:
 - the active day uses `aria-pressed`, never `aria-current="date"`;
 - today remains independently discoverable from the consulted day;
 - empty days render a real DOM empty state driven by `messages.empty`, never CSS-generated text; a `columns` day shows an en dash and keeps the sentence for assistive tech, the `day` panel shows the sentence;
-- a day with no successful answer never reads as empty while loading or after a failure; a sparse day already answered as empty keeps that answer across a failed reload;
+- a day with no successful answer never reads as empty while loading or after a failure; a sparse day whose latest successful answer is empty keeps that answer across a failed reload;
 - keyboard offers two comprehensible tab stops (day strip, then day slots) with roving tabindex in each zone;
 - Left/Right/Home/End on the strip change `activeDate` without selecting a slot.
 

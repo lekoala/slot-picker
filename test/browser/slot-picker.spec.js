@@ -2579,7 +2579,7 @@ test("the home shortcut can reserve no space until it is offered", async ({ page
 });
 
 for (const layout of ["columns", "day"]) {
-  test(`a failed reload keeps an answered sparse ${layout} day resolved`, async ({ page }) => {
+  test(`a failed reload keeps an answered sparse day resolved in ${layout}`, async ({ page }) => {
     await page.goto("/demo/index.html");
     const result = await page.evaluate(async (layout) => {
       const picker = document.createElement("slot-picker");
@@ -2607,6 +2607,34 @@ for (const layout of ["columns", "day"]) {
     expect(result).toEqual({ answered: true, reloading: true, failed: true });
   });
 }
+
+test("a failed return load treats days replaced by another range as unknown", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-11-17");
+    picker.setAttribute("day-count", "2");
+    const answers = [];
+    picker.source = () => new Promise((resolve, reject) => answers.push({ resolve, reject }));
+    document.body.append(picker);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    await settle();
+    answers.at(-1).resolve([{ date: "2026-11-17", slots: [{ start: "09:00" }] }]);
+    await settle();
+    picker.next();
+    await settle();
+    answers.at(-1).resolve([{ date: "2026-11-19", slots: [{ start: "09:00" }] }]);
+    await settle();
+    picker.previous();
+    await settle();
+    answers.at(-1).reject(new Error("offline"));
+    await settle();
+    return { readsEmpty: picker.textContent.includes("No availability") };
+  });
+
+  expect(result.readsEmpty).toBe(false);
+});
 
 test("falsy load and next rejections still publish the error state", async ({ page }) => {
   await page.goto("/demo/index.html");
