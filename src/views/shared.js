@@ -134,6 +134,16 @@ export function dayEmpty(message) {
 }
 
 /**
+ * Empty state of a narrow day column: an en dash, as in the day strip and the
+ * alignment placeholders. The sentence stays in the DOM for assistive tech;
+ * shown, its longest word is often wider than the column.
+ * @param {string} message
+ */
+export function dayEmptyCompact(message) {
+  return `<div class="sp-day-empty"><span aria-hidden="true">–</span><span class="sp-visually-hidden">${escapeHtml(message)}</span></div>`;
+}
+
+/**
  * Localized slot count for the day strip. Zero renders as an en dash,
  * keeping the indicator distinct from a real sentence.
  * @param {number} count

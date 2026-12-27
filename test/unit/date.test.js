@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addDays, compareDates, daysBetween, isDateValue, rangeEnd } from "../../src/date.js";
+import { addDays, civilDates, compareDates, daysBetween, isDateValue, rangeEnd } from "../../src/date.js";
 
 describe("civil date helpers", () => {
   test("addDays crosses month boundaries", () => {
@@ -14,6 +14,11 @@ describe("civil date helpers", () => {
     expect(daysBetween("2026-11-17", "2026-11-21")).toBe(4);
     expect(daysBetween("2026-11-21", "2026-11-17")).toBe(-4);
     expect(daysBetween("2026-03-01", "2026-02-28")).toBe(-1);
+  });
+
+  test("civilDates enumerates the inclusive range", () => {
+    expect(civilDates("2026-02-27", "2026-03-01")).toEqual(["2026-02-27", "2026-02-28", "2026-03-01"]);
+    expect(civilDates("2026-03-01", "2026-02-27")).toEqual([]);
   });
 
   test("years 0-99 validate instead of mapping to 1900s", () => {

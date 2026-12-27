@@ -1,4 +1,4 @@
-import { compareDates, isDateValue, todayValue } from "./date.js";
+import { civilDates, compareDates, isDateValue, todayValue } from "./date.js";
 import { resolveLocale, resolveMessages } from "./messages.js";
 import {
   clampDate,
@@ -100,6 +100,12 @@ export class SlotPickerElement extends HTMLElement {
 
   /** @type {SlotDay[]} */
   #days = [];
+  /**
+   * Dates covered by the latest successful source response, including omitted
+   * dates, which the response thereby answered as empty.
+   * @type {Set<string>}
+   */
+  #answeredDates = new Set();
   /** @type {number[]} */
   #hiddenDays = [];
   #sourceController = new SlotSourceController();
@@ -423,6 +429,7 @@ export class SlotPickerElement extends HTMLElement {
   /** @param {import("./source.js").SlotSource|null} source */
   set source(source) {
     this.#sourceController.source = source;
+    this.#answeredDates = new Set();
     if (this.isConnected) this.#load();
   }
 
@@ -524,7 +531,7 @@ export class SlotPickerElement extends HTMLElement {
         // the error state and emit `loaderror` instead of escaping as an
         // unhandled rejection from the availability button.
         if (error instanceof DOMException && error.name === "AbortError") return null;
-        this.#error = error;
+        this.#error = { reason: error };
         this.#queueRender();
         this.dispatchEvent(
           new CustomEvent("loaderror", { detail: { ...this.range, after, kind: "next", error } }),
@@ -837,13 +844,14 @@ export class SlotPickerElement extends HTMLElement {
           : [];
       this.#days = normalizeDays(/** @type {SlotDay[]} */ (days));
       if (request !== this.#loadRequest) return;
+      this.#answeredDates = new Set(civilDates(range.start, range.end));
       this.dispatchEvent(new CustomEvent("loadend", { detail: { ...range, days: this.days } }));
     } catch (error) {
       // Stale errors (and stale loading resets) belong to a range nobody asked
       // for anymore: only the latest request may publish.
       if (request !== this.#loadRequest) return;
       if (error instanceof DOMException && error.name === "AbortError") return;
-      this.#error = error;
+      this.#error = { reason: error };
       this.dispatchEvent(new CustomEvent("loaderror", { detail: { ...range, error } }));
     } finally {
       if (request === this.#loadRequest) {
@@ -933,6 +941,10 @@ export class SlotPickerElement extends HTMLElement {
     const range = rangeDetail(dates);
     const invalid = range.dayCount === 0;
     const days = visibleDays(this.#days, dates);
+    // While loading, or after a failure, a projected day the source has not
+    // answered for is unknown. It must not read as "no availability".
+    const known = new Set([...this.#answeredDates, ...this.#days.map((day) => day.date)]);
+    const unknown = new Set(this.#loading || this.#error ? dates.filter((date) => !known.has(date)) : []);
     // Resolve at render time so `setDefaultMessages()` reaches live instances.
     const messages = resolveMessages(this.#messages);
     const locale = this.locale;
@@ -969,6 +981,7 @@ export class SlotPickerElement extends HTMLElement {
         noticeDisplay: this.noticeDisplay,
         messages,
         locale,
+        unknown,
       }).html;
     } else {
       const rendered = renderColumns({
@@ -980,6 +993,7 @@ export class SlotPickerElement extends HTMLElement {
         noticeDisplay: this.noticeDisplay,
         messages,
         locale,
+        unknown,
       });
       content = rendered.html;
       hasOverflow = rendered.hasOverflow;

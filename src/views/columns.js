@@ -3,6 +3,7 @@ import { collapsedDays, slotValue } from "../model.js";
 import {
   dateTimeFormat,
   dayEmpty,
+  dayEmptyCompact,
   enabledValues,
   escapeAttr,
   escapeHtml,
@@ -21,8 +22,9 @@ const UTC_FORMAT = { timeZone: "UTC" };
  * Columns projection: N civil days side by side with their slots.
  * Empty days render a real DOM empty state (messages.empty); alignment
  * placeholders are aria-hidden and only used when the day has slots
- * but fewer rows than the visible grid.
- * @param {{visible:SlotDay[],value:string,focusedValue:string,maxVisibleRows:number,expanded:boolean,noticeDisplay:"inline"|"action"|"none",messages:ColumnsMessages,locale:string}} options
+ * but fewer rows than the visible grid. A day in `unknown` (still loading, or
+ * failed to load) says nothing: it is not known to be empty.
+ * @param {{visible:SlotDay[],value:string,focusedValue:string,maxVisibleRows:number,expanded:boolean,noticeDisplay:"inline"|"action"|"none",messages:ColumnsMessages,locale:string,unknown?:ReadonlySet<string>}} options
  */
 export function renderColumns({
   visible,
@@ -33,6 +35,7 @@ export function renderColumns({
   noticeDisplay,
   messages,
   locale,
+  unknown = new Set(),
 }) {
   const formatterDay = dateTimeFormat(locale, { weekday: "short", ...UTC_FORMAT });
   const formatterDate = dateTimeFormat(locale, { day: "numeric", month: "short", ...UTC_FORMAT });
@@ -65,7 +68,12 @@ export function renderColumns({
         let body;
         if (day.slots.length === 0) {
           // "Closed" is a day state, distinct from "open but no availability".
-          body = `${noticeContent}${dayEmpty(closed ? messages.closed : messages.empty)}`;
+          const state = unknown.has(day.date)
+            ? dayEmpty("")
+            : closed
+              ? dayEmpty(messages.closed)
+              : dayEmptyCompact(messages.empty);
+          body = `${noticeContent}${state}`;
         } else {
           const slots = day.slots;
           const slotMarkup = slots
