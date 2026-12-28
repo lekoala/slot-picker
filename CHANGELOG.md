@@ -4,16 +4,25 @@ Notable changes to `@lekoala/slot-picker` are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## [0.2.0] — 2026-12-28
+
+### Added
+
+- `more-display="text"` (and `configure({ moreDisplay: "text" })`) adds the localized show more/less label next to the chevron while keeping the compact icon-only presentation as the default.
 
 ### Changed
 
 - The home shortcut is now a compact icon button nested in the previous-navigation rail instead of a text row below the picker.
 - The show more/less control is an accessible chevron button following the collapse pattern used by `@lekoala/date-picker`.
 
+### Removed
+
+- The bottom shortcuts row and its `--sp-shortcuts-block-size` theming hook are removed with the move to the compact home rail.
+
 ### Fixed
 
 - Navigation keeps the height currently on screen as a temporary minimum while availability loads, then releases it once the response can adjust the layout.
+- The show more/less touch target now follows the slot height, and returning home through an asynchronous source keeps keyboard focus intent until the destination slots are rendered without overriding focus deliberately moved while loading.
 
 ## [0.1.3] — 2026-12-28
 
@@ -78,6 +87,7 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Localized interface message packs and `Intl` date formatting.
 - Light-DOM theming through CSS custom properties and logical properties.
 
+[0.2.0]: https://github.com/lekoala/slot-picker/compare/0.1.3...0.2.0
 [0.1.3]: https://github.com/lekoala/slot-picker/compare/0.1.2...0.1.3
 [0.1.2]: https://github.com/lekoala/slot-picker/compare/0.1.1...0.1.2
 [0.1.1]: https://github.com/lekoala/slot-picker/compare/0.1.0...0.1.1

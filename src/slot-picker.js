@@ -50,6 +50,7 @@ const RANGE_ATTRIBUTES = new Set(["start", "min", "max", "day-count", "responsiv
  *   layout: "columns"|"day",
  *   value: string,
  *   maxVisibleRows: number,
+ *   moreDisplay: "icon"|"text",
  *   responsive: boolean,
  *   homeDate: string|null,
  *   responsiveBreakpoints: ResponsiveBreakpoint[]|null,
@@ -94,6 +95,7 @@ export class SlotPickerElement extends HTMLElement {
     "layout",
     "max-visible-rows",
     "expanded",
+    "more-display",
     "responsive",
     "home-date",
     "next-availability",
@@ -125,6 +127,10 @@ export class SlotPickerElement extends HTMLElement {
   #connected = false;
   #settingActiveDate = false;
   #pendingFocus = "";
+  /** @type {HTMLElement|null} */
+  #pendingFocusOrigin = null;
+  /** @type {HTMLElement|null} */
+  #pendingFocusHolder = null;
   /** @type {ResizeObserver|null} */
   #resizeObserver = null;
   /** @type {number|null} */
@@ -408,6 +414,19 @@ export class SlotPickerElement extends HTMLElement {
     this.toggleAttribute("expanded", Boolean(value));
   }
 
+  /**
+   * Show-more control presentation. `icon` keeps the compact chevron-only
+   * default; `text` adds the localized visible label next to that chevron.
+   */
+  get moreDisplay() {
+    return this.getAttribute("more-display") === "text" ? "text" : "icon";
+  }
+
+  set moreDisplay(value) {
+    if (value !== "icon" && value !== "text") throw new TypeError('more-display must be "icon" or "text"');
+    this.setAttribute("more-display", value);
+  }
+
   get maxVisibleRows() {
     const value = Number.parseInt(this.getAttribute("max-visible-rows") || "5", 10);
     return Number.isFinite(value) ? Math.max(1, value) : 5;
@@ -576,6 +595,7 @@ export class SlotPickerElement extends HTMLElement {
       if (options.layout !== undefined) this.layout = options.layout;
       if (options.value !== undefined) this.value = options.value;
       if (options.maxVisibleRows !== undefined) this.maxVisibleRows = options.maxVisibleRows;
+      if (options.moreDisplay !== undefined) this.moreDisplay = options.moreDisplay;
       if (options.responsive !== undefined) this.responsive = options.responsive;
       if (options.homeDate !== undefined) this.homeDate = options.homeDate ?? "";
       if (options.responsiveBreakpoints !== undefined)
@@ -601,6 +621,13 @@ export class SlotPickerElement extends HTMLElement {
     }
     if (options.layout !== undefined && options.layout !== "columns" && options.layout !== "day") {
       throw new TypeError('layout must be "columns" or "day"');
+    }
+    if (
+      options.moreDisplay !== undefined &&
+      options.moreDisplay !== "icon" &&
+      options.moreDisplay !== "text"
+    ) {
+      throw new TypeError('moreDisplay must be "icon" or "text"');
     }
     if (options.value && !isSlotValue(options.value)) {
       throw new TypeError("value must be a valid YYYY-MM-DDTHH:mm or empty");
@@ -881,6 +908,13 @@ export class SlotPickerElement extends HTMLElement {
     });
   }
 
+  /** @param {string} selector */
+  #setPendingFocus(selector) {
+    this.#pendingFocus = selector;
+    this.#pendingFocusOrigin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.#pendingFocusHolder = null;
+  }
+
   /** @param {Element} element */
   #focusSelector(element) {
     if (element.classList.contains("sp-slot")) {
@@ -943,10 +977,25 @@ export class SlotPickerElement extends HTMLElement {
 
   #render() {
     const focused = document.activeElement;
-    const fallbackSelector =
-      focused instanceof Element && this.contains(focused) ? this.#focusSelector(focused) : "";
-    const pendingSelector = this.#pendingFocus;
-    this.#pendingFocus = "";
+    const focusedInside = focused instanceof Element && this.contains(focused);
+    const fallbackSelector = focusedInside ? this.#focusSelector(focused) : "";
+    let pendingSelector = this.#pendingFocus;
+    const focusIsPendingOrigin = focused === this.#pendingFocusOrigin;
+    const focusMovedInside = focusedInside && focused !== this.#pendingFocusHolder && !focusIsPendingOrigin;
+    const focusMovedOutside =
+      focused instanceof Element &&
+      !focusedInside &&
+      focused !== document.body &&
+      focused !== document.documentElement;
+    if (pendingSelector && (focusMovedInside || focusMovedOutside)) {
+      // The automatic fallback is only a temporary holding place. Once the
+      // user chooses focus elsewhere, that choice wins over the deferred
+      // home-focus restoration.
+      this.#pendingFocus = "";
+      this.#pendingFocusOrigin = null;
+      this.#pendingFocusHolder = null;
+      pendingSelector = "";
+    }
 
     const dates = this.#projection();
     const range = rangeDetail(dates);
@@ -1041,6 +1090,8 @@ export class SlotPickerElement extends HTMLElement {
     if (this.#loading) this.setAttribute("aria-busy", "true");
     else this.removeAttribute("aria-busy");
     const moreLabel = this.expanded ? messages.showLess : messages.showMore;
+    const moreText =
+      this.moreDisplay === "text" ? `<span class="sp-more-label">${escapeHtml(moreLabel)}</span>` : "";
     this.innerHTML = `<div class="sp-shell" data-layout="${this.layout}">
       <div class="sp-projection">
         <div class="sp-rail sp-rail-previous">
@@ -1060,7 +1111,7 @@ export class SlotPickerElement extends HTMLElement {
           ${content}
           ${
             hasOverflow
-              ? `<div class="sp-more"><button type="button" class="sp-more-button" aria-label="${escapeAttr(moreLabel)}" title="${escapeAttr(moreLabel)}" aria-expanded="${this.expanded ? "true" : "false"}">${MORE_ICON}</button></div>`
+              ? `<div class="sp-more"><button type="button" class="sp-more-button" aria-label="${escapeAttr(moreLabel)}" title="${escapeAttr(moreLabel)}" aria-expanded="${this.expanded ? "true" : "false"}">${moreText}${MORE_ICON}</button></div>`
               : ""
           }
         </div>
@@ -1070,8 +1121,23 @@ export class SlotPickerElement extends HTMLElement {
 
     const selector = pendingSelector || fallbackSelector;
     if (selector) {
-      const target = this.querySelector(selector) ?? this.#focusFallback();
+      const exactTarget = this.querySelector(selector);
+      const target = exactTarget ?? this.#focusFallback();
       if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+      if (pendingSelector) {
+        // The origin control is allowed exactly once: it is the control whose
+        // activation caused this render. Later renders use the holder instead.
+        this.#pendingFocusOrigin = null;
+        if (exactTarget || !this.#loading) {
+          // A pending target can legitimately be absent while the destination
+          // range is loading. Only the target itself (or a final render
+          // without it) settles the intent.
+          this.#pendingFocus = "";
+          this.#pendingFocusHolder = null;
+        } else {
+          this.#pendingFocusHolder = target instanceof HTMLElement ? target : null;
+        }
+      }
     }
   }
 
@@ -1085,7 +1151,7 @@ export class SlotPickerElement extends HTMLElement {
     if (target.closest(".sp-home")) {
       // The shortcut disappears once the reference date is back in range, so
       // hand focus to the roving slot instead of losing it with the button.
-      this.#pendingFocus = '.sp-slot[tabindex="0"]';
+      this.#setPendingFocus('.sp-slot[tabindex="0"]');
       return this.goHome();
     }
     if (target.closest(".sp-range-empty-availability")) {
@@ -1104,7 +1170,7 @@ export class SlotPickerElement extends HTMLElement {
     if (stripDay instanceof HTMLButtonElement) {
       const date = stripDay.getAttribute("data-date") || "";
       if (isDateValue(date)) {
-        this.#pendingFocus = `.sp-strip-day[data-date="${CSS.escape(date)}"]`;
+        this.#setPendingFocus(`.sp-strip-day[data-date="${CSS.escape(date)}"]`);
         this.#setActiveDate(date);
       }
       return;
@@ -1197,7 +1263,7 @@ export class SlotPickerElement extends HTMLElement {
       if (same instanceof HTMLButtonElement) same.focus();
       return;
     }
-    this.#pendingFocus = `.sp-strip-day[data-date="${CSS.escape(next.date)}"]`;
+    this.#setPendingFocus(`.sp-strip-day[data-date="${CSS.escape(next.date)}"]`);
     this.#setActiveDate(next.date);
   }
 
@@ -1253,7 +1319,7 @@ export class SlotPickerElement extends HTMLElement {
     if (!day || !slot || slot.disabled) return;
 
     const value = slotValue(day.date, slot.start);
-    this.#pendingFocus = `.sp-slot[data-value="${CSS.escape(value)}"]`;
+    this.#setPendingFocus(`.sp-slot[data-value="${CSS.escape(value)}"]`);
     // The consulted day follows the last explicitly targeted slot,
     // so switching projections keeps showing the selected day.
     this.#setActiveDate(day.date);

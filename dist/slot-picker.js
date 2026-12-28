@@ -711,6 +711,7 @@
       "layout",
       "max-visible-rows",
       "expanded",
+      "more-display",
       "responsive",
       "home-date",
       "next-availability",
@@ -732,6 +733,8 @@
     #connected = false;
     #settingActiveDate = false;
     #pendingFocus = "";
+    #pendingFocusOrigin = null;
+    #pendingFocusHolder = null;
     #resizeObserver = null;
     #measuredWidth = null;
     #breakpoints = null;
@@ -933,6 +936,14 @@
     set expanded(value) {
       this.toggleAttribute("expanded", Boolean(value));
     }
+    get moreDisplay() {
+      return this.getAttribute("more-display") === "text" ? "text" : "icon";
+    }
+    set moreDisplay(value) {
+      if (value !== "icon" && value !== "text")
+        throw new TypeError('more-display must be "icon" or "text"');
+      this.setAttribute("more-display", value);
+    }
     get maxVisibleRows() {
       const value = Number.parseInt(this.getAttribute("max-visible-rows") || "5", 10);
       return Number.isFinite(value) ? Math.max(1, value) : 5;
@@ -1036,6 +1047,8 @@
           this.value = options.value;
         if (options.maxVisibleRows !== undefined)
           this.maxVisibleRows = options.maxVisibleRows;
+        if (options.moreDisplay !== undefined)
+          this.moreDisplay = options.moreDisplay;
         if (options.responsive !== undefined)
           this.responsive = options.responsive;
         if (options.homeDate !== undefined)
@@ -1057,6 +1070,9 @@
       }
       if (options.layout !== undefined && options.layout !== "columns" && options.layout !== "day") {
         throw new TypeError('layout must be "columns" or "day"');
+      }
+      if (options.moreDisplay !== undefined && options.moreDisplay !== "icon" && options.moreDisplay !== "text") {
+        throw new TypeError('moreDisplay must be "icon" or "text"');
       }
       if (options.value && !isSlotValue(options.value)) {
         throw new TypeError("value must be a valid YYYY-MM-DDTHH:mm or empty");
@@ -1277,6 +1293,11 @@
           this.#render();
       });
     }
+    #setPendingFocus(selector) {
+      this.#pendingFocus = selector;
+      this.#pendingFocusOrigin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      this.#pendingFocusHolder = null;
+    }
     #focusSelector(element) {
       if (element.classList.contains("sp-slot")) {
         const value = element.getAttribute("data-value") || "";
@@ -1324,9 +1345,18 @@
     }
     #render() {
       const focused = document.activeElement;
-      const fallbackSelector = focused instanceof Element && this.contains(focused) ? this.#focusSelector(focused) : "";
-      const pendingSelector = this.#pendingFocus;
-      this.#pendingFocus = "";
+      const focusedInside = focused instanceof Element && this.contains(focused);
+      const fallbackSelector = focusedInside ? this.#focusSelector(focused) : "";
+      let pendingSelector = this.#pendingFocus;
+      const focusIsPendingOrigin = focused === this.#pendingFocusOrigin;
+      const focusMovedInside = focusedInside && focused !== this.#pendingFocusHolder && !focusIsPendingOrigin;
+      const focusMovedOutside = focused instanceof Element && !focusedInside && focused !== document.body && focused !== document.documentElement;
+      if (pendingSelector && (focusMovedInside || focusMovedOutside)) {
+        this.#pendingFocus = "";
+        this.#pendingFocusOrigin = null;
+        this.#pendingFocusHolder = null;
+        pendingSelector = "";
+      }
       const dates = this.#projection();
       const range = rangeDetail(dates);
       const invalid = range.dayCount === 0;
@@ -1392,6 +1422,7 @@
       else
         this.removeAttribute("aria-busy");
       const moreLabel = this.expanded ? messages.showLess : messages.showMore;
+      const moreText = this.moreDisplay === "text" ? `<span class="sp-more-label">${escapeHtml(moreLabel)}</span>` : "";
       this.innerHTML = `<div class="sp-shell" data-layout="${this.layout}">
       <div class="sp-projection">
         <div class="sp-rail sp-rail-previous">
@@ -1401,16 +1432,26 @@
         <div class="sp-content">
           ${status}
           ${content}
-          ${hasOverflow ? `<div class="sp-more"><button type="button" class="sp-more-button" aria-label="${escapeAttr(moreLabel)}" title="${escapeAttr(moreLabel)}" aria-expanded="${this.expanded ? "true" : "false"}">${MORE_ICON}</button></div>` : ""}
+          ${hasOverflow ? `<div class="sp-more"><button type="button" class="sp-more-button" aria-label="${escapeAttr(moreLabel)}" title="${escapeAttr(moreLabel)}" aria-expanded="${this.expanded ? "true" : "false"}">${moreText}${MORE_ICON}</button></div>` : ""}
         </div>
         <button type="button" class="sp-nav sp-nav-next" aria-label="${escapeAttr(messages.next)}"${canNext ? "" : " disabled"}>${NEXT_ICON}</button>
       </div>
     </div>`;
       const selector = pendingSelector || fallbackSelector;
       if (selector) {
-        const target = this.querySelector(selector) ?? this.#focusFallback();
+        const exactTarget = this.querySelector(selector);
+        const target = exactTarget ?? this.#focusFallback();
         if (target instanceof HTMLElement)
           target.focus({ preventScroll: true });
+        if (pendingSelector) {
+          this.#pendingFocusOrigin = null;
+          if (exactTarget || !this.#loading) {
+            this.#pendingFocus = "";
+            this.#pendingFocusHolder = null;
+          } else {
+            this.#pendingFocusHolder = target instanceof HTMLElement ? target : null;
+          }
+        }
       }
     }
     #onClick(event) {
@@ -1422,7 +1463,7 @@
       if (target.closest(".sp-nav-next"))
         return this.next();
       if (target.closest(".sp-home")) {
-        this.#pendingFocus = '.sp-slot[tabindex="0"]';
+        this.#setPendingFocus('.sp-slot[tabindex="0"]');
         return this.goHome();
       }
       if (target.closest(".sp-range-empty-availability")) {
@@ -1440,7 +1481,7 @@
       if (stripDay instanceof HTMLButtonElement) {
         const date = stripDay.getAttribute("data-date") || "";
         if (isDateValue(date)) {
-          this.#pendingFocus = `.sp-strip-day[data-date="${CSS.escape(date)}"]`;
+          this.#setPendingFocus(`.sp-strip-day[data-date="${CSS.escape(date)}"]`);
           this.#setActiveDate(date);
         }
         return;
@@ -1520,7 +1561,7 @@
           same.focus();
         return;
       }
-      this.#pendingFocus = `.sp-strip-day[data-date="${CSS.escape(next.date)}"]`;
+      this.#setPendingFocus(`.sp-strip-day[data-date="${CSS.escape(next.date)}"]`);
       this.#setActiveDate(next.date);
     }
     #onPanelKeyDown(event, days, direction) {
@@ -1564,7 +1605,7 @@
       if (!day || !slot || slot.disabled)
         return;
       const value = slotValue(day.date, slot.start);
-      this.#pendingFocus = `.sp-slot[data-value="${CSS.escape(value)}"]`;
+      this.#setPendingFocus(`.sp-slot[data-value="${CSS.escape(value)}"]`);
       this.#setActiveDate(day.date);
       this.value = value;
       this.#focusedValue = value;
