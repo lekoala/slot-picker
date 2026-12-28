@@ -1237,7 +1237,7 @@
       }
       const range = this.range;
       const content = this.querySelector(".sp-content");
-      this.#loadingBlockSize = content instanceof HTMLElement ? content.getBoundingClientRect().height : 0;
+      this.#loadingBlockSize = content instanceof HTMLElement ? Number.parseFloat(getComputedStyle(content).blockSize) || 0 : 0;
       this.#loadedKey = this.#rangeKey(range);
       this.#loading = true;
       this.#error = null;

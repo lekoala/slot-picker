@@ -836,7 +836,8 @@ export class SlotPickerElement extends HTMLElement {
     // The navigation render has not run yet: this is still the height the user
     // is looking at. Keep it as the loading floor, then release it with the
     // answer so sparse data can shrink the projection exactly once.
-    this.#loadingBlockSize = content instanceof HTMLElement ? content.getBoundingClientRect().height : 0;
+    this.#loadingBlockSize =
+      content instanceof HTMLElement ? Number.parseFloat(getComputedStyle(content).blockSize) || 0 : 0;
     this.#loadedKey = this.#rangeKey(range);
     this.#loading = true;
     this.#error = null;

@@ -1630,6 +1630,41 @@ test("navigation preserves the current height until loading answers", async ({ p
   expect(result.after).toBeLessThan(result.during - 20);
 });
 
+test("the loading height floor uses layout size under transforms", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const host = document.createElement("div");
+    host.style.width = "700px";
+    host.style.transform = "scale(1.5)";
+    host.style.transformOrigin = "top left";
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-11-17");
+    picker.setAttribute("day-count", "3");
+    const loads = [];
+    picker.source = () => new Promise((resolve) => loads.push(resolve));
+    host.append(picker);
+    document.body.append(host);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    await settle();
+    loads[0]([{ date: "2026-11-17", slots: [{ start: "09:00" }] }]);
+    await settle();
+    const content = picker.querySelector(".sp-content");
+    const layoutBefore = Number.parseFloat(getComputedStyle(content).blockSize);
+    const visualBefore = content.getBoundingClientRect().height;
+
+    picker.next();
+    await settle();
+    const floor = Number.parseFloat(picker.style.getPropertyValue("--_sp-loading-block-size"));
+    loads[1]([]);
+    host.remove();
+    return { layoutBefore, visualBefore, floor };
+  });
+
+  expect(result.visualBefore).toBeGreaterThan(result.layoutBefore * 1.4);
+  expect(Math.abs(result.floor - result.layoutBefore)).toBeLessThanOrEqual(1);
+});
+
 test("an empty day panel keeps a baseline height", async ({ page }) => {
   await page.goto("/demo/index.html");
   const result = await page.evaluate(async () => {
