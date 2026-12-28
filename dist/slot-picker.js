@@ -696,6 +696,8 @@
   // src/slot-picker.js
   var PREV_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var NEXT_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var HOME_ICON = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5v10M15 5l-6 5 6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var MORE_ICON = '<svg viewBox="0 0 20 16" aria-hidden="true"><path d="m3 10 7-4 7 4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   var RANGE_ATTRIBUTES = new Set(["start", "min", "max", "day-count", "responsive"]);
 
   class SlotPickerElement extends HTMLElement {
@@ -737,6 +739,7 @@
     #lastActiveDate = null;
     #loadedKey = null;
     #loadRequest = 0;
+    #loadingBlockSize = 0;
     constructor() {
       super();
       this.addEventListener("click", (event) => this.#onClick(event));
@@ -1233,6 +1236,8 @@
         return;
       }
       const range = this.range;
+      const content = this.querySelector(".sp-content");
+      this.#loadingBlockSize = content instanceof HTMLElement ? Number.parseFloat(getComputedStyle(content).blockSize) || 0 : 0;
       this.#loadedKey = this.#rangeKey(range);
       this.#loading = true;
       this.#error = null;
@@ -1377,21 +1382,29 @@
       const homeInRange = homeAvailable && compareDates(this.homeDate, range.start) >= 0 && compareDates(this.homeDate, range.end) <= 0;
       this.style.setProperty("--_sp-day-count", String(Math.max(1, days.length)));
       this.style.setProperty("--_sp-max-visible-rows", String(this.maxVisibleRows));
+      if (this.#loading && this.#loadingBlockSize > 0) {
+        this.style.setProperty("--_sp-loading-block-size", `${this.#loadingBlockSize}px`);
+      } else {
+        this.style.removeProperty("--_sp-loading-block-size");
+      }
       if (this.#loading)
         this.setAttribute("aria-busy", "true");
       else
         this.removeAttribute("aria-busy");
+      const moreLabel = this.expanded ? messages.showLess : messages.showMore;
       this.innerHTML = `<div class="sp-shell" data-layout="${this.layout}">
       <div class="sp-projection">
-        <button type="button" class="sp-nav sp-nav-prev" aria-label="${escapeAttr(messages.previous)}"${canPrevious ? "" : " disabled"}>${PREV_ICON}</button>
+        <div class="sp-rail sp-rail-previous">
+          <button type="button" class="sp-nav sp-nav-prev" aria-label="${escapeAttr(messages.previous)}"${canPrevious ? "" : " disabled"}>${PREV_ICON}</button>
+          ${homeAvailable ? `<span class="sp-home-slot">${homeInRange ? "" : `<button type="button" class="sp-home" aria-label="${escapeAttr(messages.home)}" title="${escapeAttr(messages.home)}">${HOME_ICON}</button>`}</span>` : ""}
+        </div>
         <div class="sp-content">
           ${status}
           ${content}
-          ${hasOverflow ? `<div class="sp-more"><button type="button" class="sp-more-button">${escapeHtml(this.expanded ? messages.showLess : messages.showMore)}</button></div>` : ""}
+          ${hasOverflow ? `<div class="sp-more"><button type="button" class="sp-more-button" aria-label="${escapeAttr(moreLabel)}" title="${escapeAttr(moreLabel)}" aria-expanded="${this.expanded ? "true" : "false"}">${MORE_ICON}</button></div>` : ""}
         </div>
         <button type="button" class="sp-nav sp-nav-next" aria-label="${escapeAttr(messages.next)}"${canNext ? "" : " disabled"}>${NEXT_ICON}</button>
       </div>
-      ${homeAvailable ? `<div class="sp-shortcuts">${homeInRange ? "" : `<button type="button" class="sp-home">${escapeHtml(messages.home)}</button>`}</div>` : ""}
     </div>`;
       const selector = pendingSelector || fallbackSelector;
       if (selector) {

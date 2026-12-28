@@ -185,7 +185,7 @@
     /* Put the existing navigation buttons on their own row so the demo can
        place its range label between them, like a booking application would. */
     slot-picker .sp-projection {
-      grid-template-columns: var(--sp-nav-size) minmax(0, 1fr) var(--sp-nav-size);
+      grid-template-columns: max-content minmax(0, 1fr) var(--sp-nav-size);
       grid-template-areas:
         "prev range next"
         "content content content";
@@ -195,7 +195,21 @@
       row-gap: 1.15rem;
     }
 
-    slot-picker .sp-nav-prev { grid-area: prev; }
+    /* This demo moves the navigation chrome onto its own row. Keep the
+       optional home shortcut beside previous there instead of letting the
+       default vertical rail overflow into the day strip. */
+    slot-picker .sp-rail-previous {
+      grid-area: prev;
+      flex-direction: row;
+      align-items: center;
+      gap: 0.35rem;
+    }
+
+    slot-picker .sp-home-slot {
+      margin-block-start: 0;
+      inline-size: var(--sp-home-size);
+    }
+
     slot-picker .sp-nav-next { grid-area: next; }
     slot-picker .sp-content { grid-area: content; }
 
@@ -359,6 +373,14 @@
       .profile { align-items: start; }
       .avatar { inline-size: 3.5rem; block-size: 3.5rem; font-size: 1.15rem; }
       slot-picker { --sp-slot-columns: 2; }
+      slot-picker .sp-projection {
+        grid-template-rows: calc(var(--sp-nav-size) + var(--range-heading-block-size, 1.5rem) + 0.45rem) auto;
+        row-gap: 0.8rem;
+      }
+      .range-heading {
+        inset-block-start: calc(var(--sp-nav-size, 2.25rem) + 0.45rem);
+        inset-inline: 0;
+      }
       .jump-row { align-items: stretch; flex-direction: column; }
       .jump-row date-picker { inline-size: 100%; }
     }

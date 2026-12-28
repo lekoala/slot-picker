@@ -95,6 +95,26 @@ test("booking demo explains a disabled typed jump date", async ({ page }) => {
   await expect(page.locator("#booking-picker")).toHaveAttribute("active-date", "2026-11-30");
 });
 
+test("booking demo keeps the home shortcut clickable in its custom navigation row", async ({ page }) => {
+  await page.goto("/demo/booking.html");
+
+  const picker = page.locator("#booking-picker");
+  await picker.locator(".sp-nav-next").click();
+  const home = picker.locator(".sp-home");
+  await expect(home).toBeVisible();
+
+  const hitIsHome = await page.evaluate(() => {
+    const button = document.querySelector("#booking-picker .sp-home");
+    const box = button.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    return hit === button || Boolean(hit?.closest(".sp-home"));
+  });
+  expect(hitIsHome).toBe(true);
+
+  await home.click();
+  await expect(page.locator("#range-heading")).toHaveText(/Week of November 23–28/);
+});
+
 test("booking demo reserves wrapped range heading space on narrow screens", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/demo/booking.html");
@@ -109,4 +129,11 @@ test("booking demo reserves wrapped range heading space on narrow screens", asyn
   expect(headingBox).not.toBeNull();
   expect(firstDayBox).not.toBeNull();
   expect(headingBox.y + headingBox.height).toBeLessThanOrEqual(firstDayBox.y + 1);
+
+  await picker.locator(".sp-nav-next").click();
+  const homeBox = await picker.locator(".sp-home").boundingBox();
+  const awayHeadingBox = await page.locator("#range-heading").boundingBox();
+  expect(homeBox).not.toBeNull();
+  expect(awayHeadingBox).not.toBeNull();
+  expect(homeBox.y + homeBox.height).toBeLessThanOrEqual(awayHeadingBox.y + 1);
 });
