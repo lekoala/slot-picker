@@ -4,6 +4,17 @@ Notable changes to `@lekoala/slot-picker` are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Changed
+
+- The home shortcut is now a compact icon button nested in the previous-navigation rail instead of a text row below the picker.
+- The show more/less control is an accessible chevron button following the collapse pattern used by `@lekoala/date-picker`.
+
+### Fixed
+
+- Navigation keeps the height currently on screen as a temporary minimum while availability loads, then releases it once the response can adjust the layout.
+
 ## [0.1.3] — 2026-12-28
 
 ### Added

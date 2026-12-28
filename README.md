@@ -120,10 +120,10 @@ order is stable: `rangechange`, then `daychange`, then any reload. Resizing and
 navigating change the range but never `value`.
 
 Navigation chrome is a symmetric `previous`/`next` pair framing the projection.
-`home` is a persistent capability but not their mirror: it lives in an
-auxiliary, start-aligned shortcut and only appears while `homeDate` is outside
-the visible range, so it never clutters the initial window. There is no "go to
-end". `goToNextAvailability()` is contextual and appears in the range empty
+`home` is a persistent capability but not their mirror: it is a compact
+icon-only shortcut nested under `previous`, and only appears while `homeDate`
+is outside the visible range, so it never clutters the initial window. There is
+no "go to end". `goToNextAvailability()` is contextual and appears in the range empty
 state when `next-availability` is set, because that is exactly where a real
 business search makes sense. It is never merged with `next()`. The responsive
 capacity is resolved from the projection's own width, inside the rail.
@@ -164,25 +164,30 @@ Collapsed `columns` projection keeps a stable footprint derived from
 height, so `previous()`/`next()` never jerk the page. `expanded` content grows
 past that floor. In `layout="day"`, only the empty state gets a baseline.
 
+When a source load starts, the component also captures the projection height
+currently on screen and keeps it as a temporary floor while `aria-busy` is set.
+The floor is released with the response, so a taller expanded range does not
+collapse while the next window is loading and a sparser answer adjusts the
+layout exactly once.
+
 - `--sp-day-header-block-size` is a minimum, never a fixed height.
 - `--sp-collapsed-rows` defaults to `max-visible-rows`.
 - `--sp-collapsed-body-block-size`, `--sp-footer-block-size` and
   `--sp-collapsed-block-size` describe the reserved area.
 - `--sp-panel-min-block-size` is the day baseline.
+- `--sp-home-size` sizes the compact home shortcut.
 
-When `home-date` is configured, the `.sp-shortcuts` wrapper stays in the DOM
-even while `homeDate` is already visible, so the shortcut appearing never shifts
-the page. Its reserved outer height is `--sp-shortcuts-block-size` (default
-`calc(2.5rem + var(--sp-gap))`, gap included). An override must cover the
-button's full outer height — gap, line box and padding — if it is meant to
-prevent a shift. Set it to `0` to reserve nothing: no blank row under the
-picker, and the content below moves once when the shortcut appears.
+When `home-date` is configured, `.sp-home-slot` stays reserved inside the
+previous rail even while `homeDate` is already visible. The icon button only
+appears when leaving that window, and its arrival never shifts the projection
+or the content below.
 
-While collapsed, the "show more" control floats inside the reserved footer band
+While collapsed, the "show more" chevron floats inside the reserved footer band
 instead of adding a row: a gradient (`--sp-more-fade-size`, `--sp-more-bg`)
 rises above it to suggest the availability that is not rendered. Hidden slots
 stay out of the DOM. Expanding returns the control to normal flow, with no
-overlay and no gradient.
+overlay and no gradient; the chevron direction follows `aria-expanded` like the
+date-picker collapse control.
 
 Loading is signalled by `aria-busy="true"` on the host plus a CSS fade that only
 starts after `--sp-loading-fade-delay` (default `400ms`), so fast responses

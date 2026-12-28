@@ -39,7 +39,7 @@ Acceptance:
 - stale responses never repaint the current range;
 - source/backend URL conventions are application-owned;
 - loading and error states do not mutate selection;
-- loading is signalled without layout shift: `aria-busy="true"` on the host, the loading text announced through a visually hidden `role="status"`, and only a delayed CSS fade once the response is actually slow;
+- loading is signalled without layout shift: `aria-busy="true"` on the host, the loading text announced through a visually hidden `role="status"`, the height already on screen preserved as a temporary floor, and only a delayed CSS fade once the response is actually slow;
 
 ## U4 — Day notice / exceptional unavailability
 
@@ -69,7 +69,7 @@ Acceptance:
 - hidden slots remain part of the loaded model;
 - "show more" expands without fetching again;
 - selection remains stable across expand/collapse;
-- while collapsed, "show more" floats inside the reserved footer band and a gradient hints at the availability that is not rendered; expanding returns it to normal flow with no overlay;
+- while collapsed, the expand chevron floats inside the reserved footer band and a gradient hints at the availability that is not rendered; expanding returns it to normal flow with no overlay;
 - hidden slots are not rendered in the DOM while collapsed, so no invisible button can be focused.
 
 ## U6 — Keyboard-only slot choice

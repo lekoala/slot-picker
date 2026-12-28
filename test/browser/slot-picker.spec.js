@@ -1579,6 +1579,57 @@ test("expanded columns grow past the collapsed footprint", async ({ page }) => {
   expect(result.expanded).toBeGreaterThan(result.collapsed);
 });
 
+test("navigation preserves the current height until loading answers", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const host = document.createElement("div");
+    host.style.width = "700px";
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-11-17");
+    picker.setAttribute("day-count", "3");
+    picker.setAttribute("max-visible-rows", "2");
+    const loads = [];
+    picker.source = () => new Promise((resolve) => loads.push(resolve));
+    host.append(picker);
+    document.body.append(host);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const height = () => picker.querySelector(".sp-content").getBoundingClientRect().height;
+
+    await settle();
+    loads[0]([
+      {
+        date: "2026-11-17",
+        slots: [
+          { start: "09:00" },
+          { start: "10:00" },
+          { start: "11:00" },
+          { start: "12:00" },
+          { start: "13:00" },
+          { start: "14:00" },
+        ],
+      },
+    ]);
+    await settle();
+    picker.expanded = true;
+    await settle();
+    const before = height();
+
+    picker.next();
+    await settle();
+    const during = height();
+    const busy = picker.getAttribute("aria-busy");
+    loads[1]([{ date: "2026-11-20", slots: [{ start: "09:00" }] }]);
+    await settle();
+
+    return { before, during, after: height(), busy, loading: picker.getAttribute("aria-busy") };
+  });
+
+  expect(result.busy).toBe("true");
+  expect(result.loading).toBeNull();
+  expect(Math.abs(result.during - result.before)).toBeLessThanOrEqual(1);
+  expect(result.after).toBeLessThan(result.during - 20);
+});
+
 test("an empty day panel keeps a baseline height", async ({ page }) => {
   await page.goto("/demo/index.html");
   const result = await page.evaluate(async () => {
@@ -1657,22 +1708,26 @@ test("the home shortcut reserves its space when configured", async ({ page }) =>
 
     const atHome = {
       height: picker.getBoundingClientRect().height,
-      wrapper: Boolean(picker.querySelector(".sp-shortcuts")),
+      slot: Boolean(picker.querySelector(".sp-home-slot")),
+      bottomRow: Boolean(picker.querySelector(".sp-shortcuts")),
       buttons: picker.querySelectorAll(".sp-home").length,
     };
     picker.goTo("2026-11-25");
     await new Promise(requestAnimationFrame);
     const away = {
       height: picker.getBoundingClientRect().height,
-      wrapper: Boolean(picker.querySelector(".sp-shortcuts")),
+      slot: Boolean(picker.querySelector(".sp-home-slot")),
+      bottomRow: Boolean(picker.querySelector(".sp-shortcuts")),
       buttons: picker.querySelectorAll(".sp-home").length,
     };
     return { atHome, away };
   });
 
-  expect(result.atHome.wrapper).toBe(true);
+  expect(result.atHome.slot).toBe(true);
+  expect(result.atHome.bottomRow).toBe(false);
   expect(result.atHome.buttons).toBe(0);
-  expect(result.away.wrapper).toBe(true);
+  expect(result.away.slot).toBe(true);
+  expect(result.away.bottomRow).toBe(false);
   expect(result.away.buttons).toBe(1);
   // The shortcut appearing must not move the content below.
   expect(Math.abs(result.atHome.height - result.away.height)).toBeLessThanOrEqual(1);
@@ -1697,19 +1752,27 @@ test("collapsed show more floats in the reserved footer band", async ({ page }) 
     const content = picker.querySelector(".sp-content");
     const more = picker.querySelector(".sp-more");
     const grid = picker.querySelector(".sp-grid");
+    const button = more.querySelector(".sp-more-button");
     const collapsed = {
       position: getComputedStyle(more).position,
       gradient: getComputedStyle(more, "::before").backgroundImage,
       moreTop: more.getBoundingClientRect().top,
       gridBottom: grid.getBoundingClientRect().bottom,
       contentBottom: content.getBoundingClientRect().bottom,
+      ariaExpanded: button.getAttribute("aria-expanded"),
+      label: button.getAttribute("aria-label"),
+      text: button.textContent.trim(),
+      icon: Boolean(button.querySelector("svg")),
     };
 
     picker.expanded = true;
     await new Promise(requestAnimationFrame);
+    const expandedButton = picker.querySelector(".sp-more-button");
     const expanded = {
       position: getComputedStyle(picker.querySelector(".sp-more")).position,
       gradient: getComputedStyle(picker.querySelector(".sp-more"), "::before").content,
+      ariaExpanded: expandedButton.getAttribute("aria-expanded"),
+      label: expandedButton.getAttribute("aria-label"),
     };
     return { collapsed, expanded };
   });
@@ -1721,6 +1784,12 @@ test("collapsed show more floats in the reserved footer band", async ({ page }) 
   expect(result.collapsed.moreTop).toBeLessThanOrEqual(result.collapsed.contentBottom);
   expect(result.expanded.position).toBe("static");
   expect(result.expanded.gradient).toBe("none");
+  expect(result.collapsed.ariaExpanded).toBe("false");
+  expect(result.expanded.ariaExpanded).toBe("true");
+  expect(result.collapsed.label).toBe("Show more availability");
+  expect(result.expanded.label).toBe("Show less");
+  expect(result.collapsed.text).toBe("");
+  expect(result.collapsed.icon).toBe(true);
 });
 
 test("a closed day keeps its column and shows Closed", async ({ page }) => {
@@ -2544,38 +2613,46 @@ for (const layout of ["columns", "day"]) {
   });
 }
 
-test("the home shortcut can reserve no space until it is offered", async ({ page }) => {
+test("the home shortcut is a compact icon in the previous rail", async ({ page }) => {
   await page.goto("/demo/index.html");
   const result = await page.evaluate(async () => {
-    const measure = async (reserved, gap = "0.5rem") => {
-      const picker = document.createElement("slot-picker");
-      picker.setAttribute("start", "2026-11-17");
-      picker.setAttribute("home-date", "2026-11-17");
-      picker.setAttribute("day-count", "3");
-      picker.style.setProperty("--sp-gap", gap);
-      if (reserved !== null) picker.style.setProperty("--sp-shortcuts-block-size", reserved);
-      picker.days = [{ date: "2026-11-17", slots: [{ start: "09:00" }] }];
-      document.body.append(picker);
-      await new Promise(requestAnimationFrame);
-      const below = () =>
-        picker.getBoundingClientRect().bottom -
-        picker.querySelector(".sp-projection").getBoundingClientRect().bottom;
-      const atHome = below();
-      picker.next();
-      await new Promise(requestAnimationFrame);
-      return { atHome, away: below(), offered: Boolean(picker.querySelector(".sp-home")) };
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-11-17");
+    picker.setAttribute("home-date", "2026-11-17");
+    picker.setAttribute("min", "2026-11-17");
+    picker.setAttribute("max", "2026-12-15");
+    picker.setAttribute("day-count", "3");
+    picker.days = [{ date: "2026-11-17", slots: [{ start: "09:00" }] }];
+    document.body.append(picker);
+    await new Promise(requestAnimationFrame);
+    picker.next();
+    await new Promise(requestAnimationFrame);
+
+    const home = picker.querySelector(".sp-home");
+    const previous = picker.querySelector(".sp-nav-prev");
+    const rail = picker.querySelector(".sp-rail-previous");
+    const homeBox = home.getBoundingClientRect();
+    const previousBox = previous.getBoundingClientRect();
+    return {
+      inRail: home.closest(".sp-rail-previous") === rail,
+      belowPrevious: homeBox.top >= previousBox.bottom,
+      ariaLabel: home.getAttribute("aria-label"),
+      title: home.getAttribute("title"),
+      text: home.textContent.trim(),
+      icon: Boolean(home.querySelector("svg")),
+      bottomRow: Boolean(picker.querySelector(".sp-shortcuts")),
     };
-    return { stable: await measure(null), compact: await measure("0"), wideGap: await measure(null, "2rem") };
   });
 
-  // Default: the row is reserved, so nothing below ever moves.
-  expect(result.stable.atHome).toBeGreaterThan(0);
-  expect(Math.abs(result.stable.away - result.stable.atHome)).toBeLessThanOrEqual(1);
-  expect(result.wideGap.atHome).toBeGreaterThan(result.stable.atHome);
-  expect(Math.abs(result.wideGap.away - result.wideGap.atHome)).toBeLessThanOrEqual(1);
-  expect(result.compact.atHome).toBe(0);
-  expect(result.compact.offered).toBe(true);
-  expect(result.compact.away).toBeGreaterThan(0);
+  expect(result).toEqual({
+    inRail: true,
+    belowPrevious: true,
+    ariaLabel: "Back to start",
+    title: "Back to start",
+    text: "",
+    icon: true,
+    bottomRow: false,
+  });
 });
 
 for (const layout of ["columns", "day"]) {

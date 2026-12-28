@@ -30,6 +30,10 @@ const PREV_ICON =
   '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 4 6.5 10l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const NEXT_ICON =
   '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 4 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const HOME_ICON =
+  '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5v10M15 5l-6 5 6 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const MORE_ICON =
+  '<svg viewBox="0 0 20 16" aria-hidden="true"><path d="m3 10 7-4 7 4" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 /** Attributes that change the resolved visible range. */
 const RANGE_ATTRIBUTES = new Set(["start", "min", "max", "day-count", "responsive"]);
@@ -138,6 +142,7 @@ export class SlotPickerElement extends HTMLElement {
    */
   #loadedKey = null;
   #loadRequest = 0;
+  #loadingBlockSize = 0;
 
   constructor() {
     super();
@@ -827,6 +832,11 @@ export class SlotPickerElement extends HTMLElement {
       return;
     }
     const range = this.range;
+    const content = this.querySelector(".sp-content");
+    // The navigation render has not run yet: this is still the height the user
+    // is looking at. Keep it as the loading floor, then release it with the
+    // answer so sparse data can shrink the projection exactly once.
+    this.#loadingBlockSize = content instanceof HTMLElement ? content.getBoundingClientRect().height : 0;
     this.#loadedKey = this.#rangeKey(range);
     this.#loading = true;
     this.#error = null;
@@ -1008,10 +1018,9 @@ export class SlotPickerElement extends HTMLElement {
         ? `<div class="sp-status sp-status-error" role="status">${escapeHtml(messages.error)}</div>`
         : "";
 
-    // `home` is a shortcut to a reference date, not the mirror of `next`. When
-    // `home-date` is configured the wrapper stays in the DOM so its height is
-    // reserved, while the button only appears when the reference date is
-    // actually outside the visible range.
+    // `home` is a compact rail shortcut to a reference date, not the mirror of
+    // `next`. While configured, its slot stays reserved so the button appearing
+    // never changes the projection box.
     const homeAvailable = this.hasAttribute("home-date") && !invalid;
     const homeInRange =
       homeAvailable &&
@@ -1022,30 +1031,40 @@ export class SlotPickerElement extends HTMLElement {
     // it never changes, whatever the source says about those days.
     this.style.setProperty("--_sp-day-count", String(Math.max(1, days.length)));
     this.style.setProperty("--_sp-max-visible-rows", String(this.maxVisibleRows));
+    if (this.#loading && this.#loadingBlockSize > 0) {
+      this.style.setProperty("--_sp-loading-block-size", `${this.#loadingBlockSize}px`);
+    } else {
+      this.style.removeProperty("--_sp-loading-block-size");
+    }
     // `aria-busy` is the single source of loading state; the fade is pure CSS.
     if (this.#loading) this.setAttribute("aria-busy", "true");
     else this.removeAttribute("aria-busy");
+    const moreLabel = this.expanded ? messages.showLess : messages.showMore;
     this.innerHTML = `<div class="sp-shell" data-layout="${this.layout}">
       <div class="sp-projection">
-        <button type="button" class="sp-nav sp-nav-prev" aria-label="${escapeAttr(messages.previous)}"${canPrevious ? "" : " disabled"}>${PREV_ICON}</button>
+        <div class="sp-rail sp-rail-previous">
+          <button type="button" class="sp-nav sp-nav-prev" aria-label="${escapeAttr(messages.previous)}"${canPrevious ? "" : " disabled"}>${PREV_ICON}</button>
+          ${
+            homeAvailable
+              ? `<span class="sp-home-slot">${
+                  homeInRange
+                    ? ""
+                    : `<button type="button" class="sp-home" aria-label="${escapeAttr(messages.home)}" title="${escapeAttr(messages.home)}">${HOME_ICON}</button>`
+                }</span>`
+              : ""
+          }
+        </div>
         <div class="sp-content">
           ${status}
           ${content}
           ${
             hasOverflow
-              ? `<div class="sp-more"><button type="button" class="sp-more-button">${escapeHtml(this.expanded ? messages.showLess : messages.showMore)}</button></div>`
+              ? `<div class="sp-more"><button type="button" class="sp-more-button" aria-label="${escapeAttr(moreLabel)}" title="${escapeAttr(moreLabel)}" aria-expanded="${this.expanded ? "true" : "false"}">${MORE_ICON}</button></div>`
               : ""
           }
         </div>
         <button type="button" class="sp-nav sp-nav-next" aria-label="${escapeAttr(messages.next)}"${canNext ? "" : " disabled"}>${NEXT_ICON}</button>
       </div>
-      ${
-        homeAvailable
-          ? `<div class="sp-shortcuts">${
-              homeInRange ? "" : `<button type="button" class="sp-home">${escapeHtml(messages.home)}</button>`
-            }</div>`
-          : ""
-      }
     </div>`;
 
     const selector = pendingSelector || fallbackSelector;
