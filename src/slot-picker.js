@@ -127,6 +127,10 @@ export class SlotPickerElement extends HTMLElement {
   #connected = false;
   #settingActiveDate = false;
   #pendingFocus = "";
+  /** @type {HTMLElement|null} */
+  #pendingFocusOrigin = null;
+  /** @type {HTMLElement|null} */
+  #pendingFocusHolder = null;
   /** @type {ResizeObserver|null} */
   #resizeObserver = null;
   /** @type {number|null} */
@@ -904,6 +908,13 @@ export class SlotPickerElement extends HTMLElement {
     });
   }
 
+  /** @param {string} selector */
+  #setPendingFocus(selector) {
+    this.#pendingFocus = selector;
+    this.#pendingFocusOrigin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    this.#pendingFocusHolder = null;
+  }
+
   /** @param {Element} element */
   #focusSelector(element) {
     if (element.classList.contains("sp-slot")) {
@@ -966,9 +977,25 @@ export class SlotPickerElement extends HTMLElement {
 
   #render() {
     const focused = document.activeElement;
-    const fallbackSelector =
-      focused instanceof Element && this.contains(focused) ? this.#focusSelector(focused) : "";
-    const pendingSelector = this.#pendingFocus;
+    const focusedInside = focused instanceof Element && this.contains(focused);
+    const fallbackSelector = focusedInside ? this.#focusSelector(focused) : "";
+    let pendingSelector = this.#pendingFocus;
+    const focusIsPendingOrigin = focused === this.#pendingFocusOrigin;
+    const focusMovedInside = focusedInside && focused !== this.#pendingFocusHolder && !focusIsPendingOrigin;
+    const focusMovedOutside =
+      focused instanceof Element &&
+      !focusedInside &&
+      focused !== document.body &&
+      focused !== document.documentElement;
+    if (pendingSelector && (focusMovedInside || focusMovedOutside)) {
+      // The automatic fallback is only a temporary holding place. Once the
+      // user chooses focus elsewhere, that choice wins over the deferred
+      // home-focus restoration.
+      this.#pendingFocus = "";
+      this.#pendingFocusOrigin = null;
+      this.#pendingFocusHolder = null;
+      pendingSelector = "";
+    }
 
     const dates = this.#projection();
     const range = rangeDetail(dates);
@@ -1097,11 +1124,19 @@ export class SlotPickerElement extends HTMLElement {
       const exactTarget = this.querySelector(selector);
       const target = exactTarget ?? this.#focusFallback();
       if (target instanceof HTMLElement) target.focus({ preventScroll: true });
-      if (pendingSelector && (exactTarget || !this.#loading)) {
-        // A pending target can legitimately be absent while the destination
-        // range is loading. A fallback may hold focus meanwhile, but only the
-        // target itself (or a final render without it) settles the intent.
-        this.#pendingFocus = "";
+      if (pendingSelector) {
+        // The origin control is allowed exactly once: it is the control whose
+        // activation caused this render. Later renders use the holder instead.
+        this.#pendingFocusOrigin = null;
+        if (exactTarget || !this.#loading) {
+          // A pending target can legitimately be absent while the destination
+          // range is loading. Only the target itself (or a final render
+          // without it) settles the intent.
+          this.#pendingFocus = "";
+          this.#pendingFocusHolder = null;
+        } else {
+          this.#pendingFocusHolder = target instanceof HTMLElement ? target : null;
+        }
       }
     }
   }
@@ -1116,7 +1151,7 @@ export class SlotPickerElement extends HTMLElement {
     if (target.closest(".sp-home")) {
       // The shortcut disappears once the reference date is back in range, so
       // hand focus to the roving slot instead of losing it with the button.
-      this.#pendingFocus = '.sp-slot[tabindex="0"]';
+      this.#setPendingFocus('.sp-slot[tabindex="0"]');
       return this.goHome();
     }
     if (target.closest(".sp-range-empty-availability")) {
@@ -1135,7 +1170,7 @@ export class SlotPickerElement extends HTMLElement {
     if (stripDay instanceof HTMLButtonElement) {
       const date = stripDay.getAttribute("data-date") || "";
       if (isDateValue(date)) {
-        this.#pendingFocus = `.sp-strip-day[data-date="${CSS.escape(date)}"]`;
+        this.#setPendingFocus(`.sp-strip-day[data-date="${CSS.escape(date)}"]`);
         this.#setActiveDate(date);
       }
       return;
@@ -1228,7 +1263,7 @@ export class SlotPickerElement extends HTMLElement {
       if (same instanceof HTMLButtonElement) same.focus();
       return;
     }
-    this.#pendingFocus = `.sp-strip-day[data-date="${CSS.escape(next.date)}"]`;
+    this.#setPendingFocus(`.sp-strip-day[data-date="${CSS.escape(next.date)}"]`);
     this.#setActiveDate(next.date);
   }
 
@@ -1284,7 +1319,7 @@ export class SlotPickerElement extends HTMLElement {
     if (!day || !slot || slot.disabled) return;
 
     const value = slotValue(day.date, slot.start);
-    this.#pendingFocus = `.sp-slot[data-value="${CSS.escape(value)}"]`;
+    this.#setPendingFocus(`.sp-slot[data-value="${CSS.escape(value)}"]`);
     // The consulted day follows the last explicitly targeted slot,
     // so switching projections keeps showing the selected day.
     this.#setActiveDate(day.date);

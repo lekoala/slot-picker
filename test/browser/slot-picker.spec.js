@@ -332,6 +332,100 @@ for (const layout of ["columns", "day"]) {
   });
 }
 
+test("tabbing away from the loading fallback keeps the chosen focus", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-11-17");
+    picker.setAttribute("day-count", "3");
+    picker.setAttribute("layout", "day");
+    picker.setAttribute("home-date", "2026-11-17");
+    picker.setAttribute("min", "2026-11-17");
+    picker.setAttribute("max", "2026-12-15");
+    const answers = [];
+    picker.source = () => new Promise((resolve) => answers.push(resolve));
+    document.body.append(picker);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const homeDays = [{ date: "2026-11-17", slots: [{ start: "09:00" }] }];
+
+    await settle();
+    answers.at(-1)(homeDays);
+    await settle();
+    picker.next();
+    await settle();
+    answers.at(-1)([{ date: "2026-11-20", slots: [{ start: "10:00" }] }]);
+    await settle();
+
+    const home = picker.querySelector(".sp-home");
+    home.focus();
+    home.click();
+    await settle();
+    const fallbackHeld = document.activeElement?.classList.contains("sp-strip-day");
+    picker.querySelector(".sp-nav-next").focus();
+    answers.at(-1)(homeDays);
+    await settle();
+
+    const focused = document.activeElement;
+    return {
+      fallbackHeld,
+      focusedNext: focused instanceof Element && focused.classList.contains("sp-nav-next"),
+      focusedValue: focused instanceof HTMLElement ? (focused.getAttribute("data-value") ?? "") : "",
+    };
+  });
+
+  expect(result.fallbackHeld).toBe(true);
+  expect(result.focusedNext).toBe(true);
+  expect(result.focusedValue).toBe("");
+});
+
+test("focusing outside during an asynchronous home return keeps that focus", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const outside = document.createElement("button");
+    outside.type = "button";
+    outside.id = "outside-focus-target";
+    document.body.append(outside);
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-11-17");
+    picker.setAttribute("day-count", "3");
+    picker.setAttribute("home-date", "2026-11-17");
+    picker.setAttribute("min", "2026-11-17");
+    picker.setAttribute("max", "2026-12-15");
+    const answers = [];
+    picker.source = () => new Promise((resolve) => answers.push(resolve));
+    document.body.append(picker);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+    const homeDays = [{ date: "2026-11-17", slots: [{ start: "09:00" }] }];
+
+    await settle();
+    answers.at(-1)(homeDays);
+    await settle();
+    picker.next();
+    await settle();
+    answers.at(-1)([{ date: "2026-11-20", slots: [{ start: "10:00" }] }]);
+    await settle();
+
+    const home = picker.querySelector(".sp-home");
+    home.focus();
+    home.click();
+    await settle();
+    outside.focus();
+    answers.at(-1)(homeDays);
+    await settle();
+
+    const result = {
+      outsideFocused: document.activeElement === outside,
+      focusInside: picker.contains(document.activeElement),
+    };
+    picker.remove();
+    outside.remove();
+    return result;
+  });
+
+  expect(result.outsideFocused).toBe(true);
+  expect(result.focusInside).toBe(false);
+});
+
 test("day layout keeps the strip inside the symmetric nav rail", async ({ page }) => {
   await page.goto("/demo/index.html");
   const result = await page.evaluate(async (days) => {

@@ -733,6 +733,8 @@
     #connected = false;
     #settingActiveDate = false;
     #pendingFocus = "";
+    #pendingFocusOrigin = null;
+    #pendingFocusHolder = null;
     #resizeObserver = null;
     #measuredWidth = null;
     #breakpoints = null;
@@ -1291,6 +1293,11 @@
           this.#render();
       });
     }
+    #setPendingFocus(selector) {
+      this.#pendingFocus = selector;
+      this.#pendingFocusOrigin = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      this.#pendingFocusHolder = null;
+    }
     #focusSelector(element) {
       if (element.classList.contains("sp-slot")) {
         const value = element.getAttribute("data-value") || "";
@@ -1338,8 +1345,18 @@
     }
     #render() {
       const focused = document.activeElement;
-      const fallbackSelector = focused instanceof Element && this.contains(focused) ? this.#focusSelector(focused) : "";
-      const pendingSelector = this.#pendingFocus;
+      const focusedInside = focused instanceof Element && this.contains(focused);
+      const fallbackSelector = focusedInside ? this.#focusSelector(focused) : "";
+      let pendingSelector = this.#pendingFocus;
+      const focusIsPendingOrigin = focused === this.#pendingFocusOrigin;
+      const focusMovedInside = focusedInside && focused !== this.#pendingFocusHolder && !focusIsPendingOrigin;
+      const focusMovedOutside = focused instanceof Element && !focusedInside && focused !== document.body && focused !== document.documentElement;
+      if (pendingSelector && (focusMovedInside || focusMovedOutside)) {
+        this.#pendingFocus = "";
+        this.#pendingFocusOrigin = null;
+        this.#pendingFocusHolder = null;
+        pendingSelector = "";
+      }
       const dates = this.#projection();
       const range = rangeDetail(dates);
       const invalid = range.dayCount === 0;
@@ -1426,8 +1443,14 @@
         const target = exactTarget ?? this.#focusFallback();
         if (target instanceof HTMLElement)
           target.focus({ preventScroll: true });
-        if (pendingSelector && (exactTarget || !this.#loading)) {
-          this.#pendingFocus = "";
+        if (pendingSelector) {
+          this.#pendingFocusOrigin = null;
+          if (exactTarget || !this.#loading) {
+            this.#pendingFocus = "";
+            this.#pendingFocusHolder = null;
+          } else {
+            this.#pendingFocusHolder = target instanceof HTMLElement ? target : null;
+          }
         }
       }
     }
@@ -1440,7 +1463,7 @@
       if (target.closest(".sp-nav-next"))
         return this.next();
       if (target.closest(".sp-home")) {
-        this.#pendingFocus = '.sp-slot[tabindex="0"]';
+        this.#setPendingFocus('.sp-slot[tabindex="0"]');
         return this.goHome();
       }
       if (target.closest(".sp-range-empty-availability")) {
@@ -1458,7 +1481,7 @@
       if (stripDay instanceof HTMLButtonElement) {
         const date = stripDay.getAttribute("data-date") || "";
         if (isDateValue(date)) {
-          this.#pendingFocus = `.sp-strip-day[data-date="${CSS.escape(date)}"]`;
+          this.#setPendingFocus(`.sp-strip-day[data-date="${CSS.escape(date)}"]`);
           this.#setActiveDate(date);
         }
         return;
@@ -1538,7 +1561,7 @@
           same.focus();
         return;
       }
-      this.#pendingFocus = `.sp-strip-day[data-date="${CSS.escape(next.date)}"]`;
+      this.#setPendingFocus(`.sp-strip-day[data-date="${CSS.escape(next.date)}"]`);
       this.#setActiveDate(next.date);
     }
     #onPanelKeyDown(event, days, direction) {
@@ -1582,7 +1605,7 @@
       if (!day || !slot || slot.disabled)
         return;
       const value = slotValue(day.date, slot.start);
-      this.#pendingFocus = `.sp-slot[data-value="${CSS.escape(value)}"]`;
+      this.#setPendingFocus(`.sp-slot[data-value="${CSS.escape(value)}"]`);
       this.#setActiveDate(day.date);
       this.value = value;
       this.#focusedValue = value;
