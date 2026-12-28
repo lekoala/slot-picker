@@ -283,6 +283,55 @@ test("navigation is a symmetric prev/next rail with home kept outside it", async
   expect(result.focusMovedToSlot).toBe(true);
 });
 
+for (const layout of ["columns", "day"]) {
+  test(`home keeps keyboard focus through an asynchronous return in ${layout}`, async ({ page }) => {
+    await page.goto("/demo/index.html");
+    const result = await page.evaluate(async (layout) => {
+      const picker = document.createElement("slot-picker");
+      picker.setAttribute("start", "2026-11-17");
+      picker.setAttribute("day-count", "3");
+      picker.setAttribute("layout", layout);
+      picker.setAttribute("home-date", "2026-11-17");
+      picker.setAttribute("min", "2026-11-17");
+      picker.setAttribute("max", "2026-12-15");
+      const answers = [];
+      picker.source = () => new Promise((resolve) => answers.push(resolve));
+      document.body.append(picker);
+      const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+      const homeDays = [{ date: "2026-11-17", slots: [{ start: "09:00" }] }];
+
+      await settle();
+      answers.at(-1)(homeDays);
+      await settle();
+      picker.next();
+      await settle();
+      answers.at(-1)([{ date: "2026-11-20", slots: [{ start: "10:00" }] }]);
+      await settle();
+
+      const home = picker.querySelector(".sp-home");
+      home.focus();
+      home.click();
+      await settle();
+      const duringBusy = picker.getAttribute("aria-busy");
+      answers.at(-1)(homeDays);
+      await settle();
+
+      const focused = document.activeElement;
+      return {
+        duringBusy,
+        focusedValue: focused instanceof HTMLElement ? focused.getAttribute("data-value") : "",
+        focusInside: picker.contains(focused),
+        rangeStart: picker.range.start,
+      };
+    }, layout);
+
+    expect(result.duringBusy).toBe("true");
+    expect(result.rangeStart).toBe("2026-11-17");
+    expect(result.focusInside).toBe(true);
+    expect(result.focusedValue).toBe("2026-11-17T09:00");
+  });
+}
+
 test("day layout keeps the strip inside the symmetric nav rail", async ({ page }) => {
   await page.goto("/demo/index.html");
   const result = await page.evaluate(async (days) => {
@@ -1798,6 +1847,8 @@ test("collapsed show more floats in the reserved footer band", async ({ page }) 
       label: button.getAttribute("aria-label"),
       text: button.textContent.trim(),
       icon: Boolean(button.querySelector("svg")),
+      buttonHeight: button.getBoundingClientRect().height,
+      slotHeight: picker.querySelector(".sp-slot").getBoundingClientRect().height,
     };
 
     picker.expanded = true;
@@ -1825,6 +1876,61 @@ test("collapsed show more floats in the reserved footer band", async ({ page }) 
   expect(result.expanded.label).toBe("Show less");
   expect(result.collapsed.text).toBe("");
   expect(result.collapsed.icon).toBe(true);
+  expect(Math.abs(result.collapsed.buttonHeight - result.collapsed.slotHeight)).toBeLessThanOrEqual(1);
+});
+
+test("more-display=text keeps the chevron and shows the localized label", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-11-17");
+    picker.setAttribute("day-count", "3");
+    picker.setAttribute("max-visible-rows", "1");
+    picker.setAttribute("more-display", "text");
+    picker.days = [{ date: "2026-11-17", slots: [{ start: "09:00" }, { start: "10:00" }] }];
+    document.body.append(picker);
+    await new Promise(requestAnimationFrame);
+
+    const collapsedButton = picker.querySelector(".sp-more-button");
+    const collapsed = {
+      text: collapsedButton.textContent.trim(),
+      label: collapsedButton.querySelector(".sp-more-label")?.textContent,
+      icon: Boolean(collapsedButton.querySelector("svg")),
+      ariaLabel: collapsedButton.getAttribute("aria-label"),
+      height: collapsedButton.getBoundingClientRect().height,
+    };
+
+    picker.expanded = true;
+    await new Promise(requestAnimationFrame);
+    const expandedButton = picker.querySelector(".sp-more-button");
+    return {
+      collapsed,
+      expandedText: expandedButton.textContent.trim(),
+      expandedAriaLabel: expandedButton.getAttribute("aria-label"),
+      configured: (() => {
+        picker.configure({ moreDisplay: "icon" });
+        return picker.moreDisplay;
+      })(),
+      invalidRejected: (() => {
+        try {
+          picker.configure({ moreDisplay: "compact" });
+          return false;
+        } catch (error) {
+          return error instanceof TypeError && picker.moreDisplay === "icon";
+        }
+      })(),
+    };
+  });
+
+  expect(result.collapsed.text).toBe("Show more availability");
+  expect(result.collapsed.label).toBe("Show more availability");
+  expect(result.collapsed.icon).toBe(true);
+  expect(result.collapsed.ariaLabel).toBe("Show more availability");
+  expect(result.collapsed.height).toBeGreaterThanOrEqual(42);
+  expect(result.expandedText).toBe("Show less");
+  expect(result.expandedAriaLabel).toBe("Show less");
+  expect(result.configured).toBe("icon");
+  expect(result.invalidRejected).toBe(true);
 });
 
 test("a closed day keeps its column and shows Closed", async ({ page }) => {

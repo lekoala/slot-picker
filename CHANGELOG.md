@@ -6,6 +6,10 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## Unreleased
 
+### Added
+
+- `more-display="text"` (and `configure({ moreDisplay: "text" })`) adds the localized show more/less label next to the chevron while keeping the compact icon-only presentation as the default.
+
 ### Changed
 
 - The home shortcut is now a compact icon button nested in the previous-navigation rail instead of a text row below the picker.
@@ -14,6 +18,7 @@ project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ### Fixed
 
 - Navigation keeps the height currently on screen as a temporary minimum while availability loads, then releases it once the response can adjust the layout.
+- The show more/less touch target now follows the slot height, and returning home through an asynchronous source keeps keyboard focus intent until the destination slots are rendered.
 
 ## [0.1.3] — 2026-12-28
 

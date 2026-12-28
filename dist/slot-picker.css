@@ -38,7 +38,7 @@
     (var(--sp-slot-block-size) + var(--sp-gap)) -
     var(--sp-gap)
   );
-  --sp-footer-block-size: 2.5rem;
+  --sp-footer-block-size: calc(var(--sp-slot-block-size) + 0.25rem);
   --sp-home-size: 2rem;
   --sp-collapsed-block-size: calc(
     var(--sp-day-header-block-size) +
@@ -397,16 +397,24 @@ slot-picker[expanded] .sp-more::before {
 .sp-more-button {
   position: relative;
   z-index: 1;
-  display: grid;
-  place-items: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
   min-inline-size: 3rem;
-  min-block-size: 1.75rem;
-  padding: 0 0.6rem;
+  min-block-size: var(--sp-slot-block-size);
+  padding: 0 0.75rem;
   border: 0;
   border-radius: 999px;
   background: transparent;
   color: var(--sp-muted);
+  font: inherit;
   cursor: pointer;
+}
+
+.sp-more-label {
+  line-height: 1;
+  white-space: nowrap;
 }
 
 .sp-more-button:hover {

@@ -70,6 +70,7 @@ Acceptance:
 - "show more" expands without fetching again;
 - selection remains stable across expand/collapse;
 - while collapsed, the expand chevron floats inside the reserved footer band and a gradient hints at the availability that is not rendered; expanding returns it to normal flow with no overlay;
+- the control keeps a slot-sized touch target and can opt into a visible localized label next to the chevron with `more-display="text"`;
 - hidden slots are not rendered in the DOM while collapsed, so no invisible button can be focused.
 
 ## U6 — Keyboard-only slot choice
@@ -84,6 +85,7 @@ Acceptance:
 - Home/End move to the first/last slot of the current day;
 - Enter/Space activates;
 - focus movement never changes `value`;
+- navigation shortcuts keep keyboard focus inside the picker across an asynchronous range load;
 - `slotactivate` bubbles, so one ancestor listener can delegate several pickers.
 
 ## U7 — Controlled selection

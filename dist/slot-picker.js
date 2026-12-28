@@ -711,6 +711,7 @@
       "layout",
       "max-visible-rows",
       "expanded",
+      "more-display",
       "responsive",
       "home-date",
       "next-availability",
@@ -933,6 +934,14 @@
     set expanded(value) {
       this.toggleAttribute("expanded", Boolean(value));
     }
+    get moreDisplay() {
+      return this.getAttribute("more-display") === "text" ? "text" : "icon";
+    }
+    set moreDisplay(value) {
+      if (value !== "icon" && value !== "text")
+        throw new TypeError('more-display must be "icon" or "text"');
+      this.setAttribute("more-display", value);
+    }
     get maxVisibleRows() {
       const value = Number.parseInt(this.getAttribute("max-visible-rows") || "5", 10);
       return Number.isFinite(value) ? Math.max(1, value) : 5;
@@ -1036,6 +1045,8 @@
           this.value = options.value;
         if (options.maxVisibleRows !== undefined)
           this.maxVisibleRows = options.maxVisibleRows;
+        if (options.moreDisplay !== undefined)
+          this.moreDisplay = options.moreDisplay;
         if (options.responsive !== undefined)
           this.responsive = options.responsive;
         if (options.homeDate !== undefined)
@@ -1057,6 +1068,9 @@
       }
       if (options.layout !== undefined && options.layout !== "columns" && options.layout !== "day") {
         throw new TypeError('layout must be "columns" or "day"');
+      }
+      if (options.moreDisplay !== undefined && options.moreDisplay !== "icon" && options.moreDisplay !== "text") {
+        throw new TypeError('moreDisplay must be "icon" or "text"');
       }
       if (options.value && !isSlotValue(options.value)) {
         throw new TypeError("value must be a valid YYYY-MM-DDTHH:mm or empty");
@@ -1326,7 +1340,6 @@
       const focused = document.activeElement;
       const fallbackSelector = focused instanceof Element && this.contains(focused) ? this.#focusSelector(focused) : "";
       const pendingSelector = this.#pendingFocus;
-      this.#pendingFocus = "";
       const dates = this.#projection();
       const range = rangeDetail(dates);
       const invalid = range.dayCount === 0;
@@ -1392,6 +1405,7 @@
       else
         this.removeAttribute("aria-busy");
       const moreLabel = this.expanded ? messages.showLess : messages.showMore;
+      const moreText = this.moreDisplay === "text" ? `<span class="sp-more-label">${escapeHtml(moreLabel)}</span>` : "";
       this.innerHTML = `<div class="sp-shell" data-layout="${this.layout}">
       <div class="sp-projection">
         <div class="sp-rail sp-rail-previous">
@@ -1401,16 +1415,20 @@
         <div class="sp-content">
           ${status}
           ${content}
-          ${hasOverflow ? `<div class="sp-more"><button type="button" class="sp-more-button" aria-label="${escapeAttr(moreLabel)}" title="${escapeAttr(moreLabel)}" aria-expanded="${this.expanded ? "true" : "false"}">${MORE_ICON}</button></div>` : ""}
+          ${hasOverflow ? `<div class="sp-more"><button type="button" class="sp-more-button" aria-label="${escapeAttr(moreLabel)}" title="${escapeAttr(moreLabel)}" aria-expanded="${this.expanded ? "true" : "false"}">${moreText}${MORE_ICON}</button></div>` : ""}
         </div>
         <button type="button" class="sp-nav sp-nav-next" aria-label="${escapeAttr(messages.next)}"${canNext ? "" : " disabled"}>${NEXT_ICON}</button>
       </div>
     </div>`;
       const selector = pendingSelector || fallbackSelector;
       if (selector) {
-        const target = this.querySelector(selector) ?? this.#focusFallback();
+        const exactTarget = this.querySelector(selector);
+        const target = exactTarget ?? this.#focusFallback();
         if (target instanceof HTMLElement)
           target.focus({ preventScroll: true });
+        if (pendingSelector && (exactTarget || !this.#loading)) {
+          this.#pendingFocus = "";
+        }
       }
     }
     #onClick(event) {

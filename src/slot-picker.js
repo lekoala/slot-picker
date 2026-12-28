@@ -50,6 +50,7 @@ const RANGE_ATTRIBUTES = new Set(["start", "min", "max", "day-count", "responsiv
  *   layout: "columns"|"day",
  *   value: string,
  *   maxVisibleRows: number,
+ *   moreDisplay: "icon"|"text",
  *   responsive: boolean,
  *   homeDate: string|null,
  *   responsiveBreakpoints: ResponsiveBreakpoint[]|null,
@@ -94,6 +95,7 @@ export class SlotPickerElement extends HTMLElement {
     "layout",
     "max-visible-rows",
     "expanded",
+    "more-display",
     "responsive",
     "home-date",
     "next-availability",
@@ -408,6 +410,19 @@ export class SlotPickerElement extends HTMLElement {
     this.toggleAttribute("expanded", Boolean(value));
   }
 
+  /**
+   * Show-more control presentation. `icon` keeps the compact chevron-only
+   * default; `text` adds the localized visible label next to that chevron.
+   */
+  get moreDisplay() {
+    return this.getAttribute("more-display") === "text" ? "text" : "icon";
+  }
+
+  set moreDisplay(value) {
+    if (value !== "icon" && value !== "text") throw new TypeError('more-display must be "icon" or "text"');
+    this.setAttribute("more-display", value);
+  }
+
   get maxVisibleRows() {
     const value = Number.parseInt(this.getAttribute("max-visible-rows") || "5", 10);
     return Number.isFinite(value) ? Math.max(1, value) : 5;
@@ -576,6 +591,7 @@ export class SlotPickerElement extends HTMLElement {
       if (options.layout !== undefined) this.layout = options.layout;
       if (options.value !== undefined) this.value = options.value;
       if (options.maxVisibleRows !== undefined) this.maxVisibleRows = options.maxVisibleRows;
+      if (options.moreDisplay !== undefined) this.moreDisplay = options.moreDisplay;
       if (options.responsive !== undefined) this.responsive = options.responsive;
       if (options.homeDate !== undefined) this.homeDate = options.homeDate ?? "";
       if (options.responsiveBreakpoints !== undefined)
@@ -601,6 +617,13 @@ export class SlotPickerElement extends HTMLElement {
     }
     if (options.layout !== undefined && options.layout !== "columns" && options.layout !== "day") {
       throw new TypeError('layout must be "columns" or "day"');
+    }
+    if (
+      options.moreDisplay !== undefined &&
+      options.moreDisplay !== "icon" &&
+      options.moreDisplay !== "text"
+    ) {
+      throw new TypeError('moreDisplay must be "icon" or "text"');
     }
     if (options.value && !isSlotValue(options.value)) {
       throw new TypeError("value must be a valid YYYY-MM-DDTHH:mm or empty");
@@ -946,7 +969,6 @@ export class SlotPickerElement extends HTMLElement {
     const fallbackSelector =
       focused instanceof Element && this.contains(focused) ? this.#focusSelector(focused) : "";
     const pendingSelector = this.#pendingFocus;
-    this.#pendingFocus = "";
 
     const dates = this.#projection();
     const range = rangeDetail(dates);
@@ -1041,6 +1063,8 @@ export class SlotPickerElement extends HTMLElement {
     if (this.#loading) this.setAttribute("aria-busy", "true");
     else this.removeAttribute("aria-busy");
     const moreLabel = this.expanded ? messages.showLess : messages.showMore;
+    const moreText =
+      this.moreDisplay === "text" ? `<span class="sp-more-label">${escapeHtml(moreLabel)}</span>` : "";
     this.innerHTML = `<div class="sp-shell" data-layout="${this.layout}">
       <div class="sp-projection">
         <div class="sp-rail sp-rail-previous">
@@ -1060,7 +1084,7 @@ export class SlotPickerElement extends HTMLElement {
           ${content}
           ${
             hasOverflow
-              ? `<div class="sp-more"><button type="button" class="sp-more-button" aria-label="${escapeAttr(moreLabel)}" title="${escapeAttr(moreLabel)}" aria-expanded="${this.expanded ? "true" : "false"}">${MORE_ICON}</button></div>`
+              ? `<div class="sp-more"><button type="button" class="sp-more-button" aria-label="${escapeAttr(moreLabel)}" title="${escapeAttr(moreLabel)}" aria-expanded="${this.expanded ? "true" : "false"}">${moreText}${MORE_ICON}</button></div>`
               : ""
           }
         </div>
@@ -1070,8 +1094,15 @@ export class SlotPickerElement extends HTMLElement {
 
     const selector = pendingSelector || fallbackSelector;
     if (selector) {
-      const target = this.querySelector(selector) ?? this.#focusFallback();
+      const exactTarget = this.querySelector(selector);
+      const target = exactTarget ?? this.#focusFallback();
       if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+      if (pendingSelector && (exactTarget || !this.#loading)) {
+        // A pending target can legitimately be absent while the destination
+        // range is loading. A fallback may hold focus meanwhile, but only the
+        // target itself (or a final render without it) settles the intent.
+        this.#pendingFocus = "";
+      }
     }
   }
 

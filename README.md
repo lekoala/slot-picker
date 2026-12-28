@@ -187,7 +187,10 @@ instead of adding a row: a gradient (`--sp-more-fade-size`, `--sp-more-bg`)
 rises above it to suggest the availability that is not rendered. Hidden slots
 stay out of the DOM. Expanding returns the control to normal flow, with no
 overlay and no gradient; the chevron direction follows `aria-expanded` like the
-date-picker collapse control.
+date-picker collapse control. The control uses the slot height as its touch
+target. It is icon-only by default; `more-display="text"` (or
+`configure({ moreDisplay: "text" })`) adds the localized visible label next to
+the chevron for audiences that need the explicit action text.
 
 Loading is signalled by `aria-busy="true"` on the host plus a CSS fade that only
 starts after `--sp-loading-fade-delay` (default `400ms`), so fast responses
