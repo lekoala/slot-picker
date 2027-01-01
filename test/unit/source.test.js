@@ -48,4 +48,51 @@ describe("slot source controller", () => {
     controller.abort();
     await expect(second).resolves.toBeNull();
   });
+
+  test("a superseded load rejection resolves to null while the current failure rejects", async () => {
+    const controller = new SlotSourceController();
+    const rejecters = [];
+    controller.source = () => new Promise((_, reject) => rejecters.push(reject));
+
+    const first = controller.load({ start: "2026-11-17", end: "2026-11-18", dayCount: 2 });
+    const second = controller.load({ start: "2026-11-19", end: "2026-11-20", dayCount: 2 });
+    const firstResult = expect(first).resolves.toBeNull();
+    const secondResult = expect(second).rejects.toThrow("current failure");
+    rejecters[0](new Error("stale failure"));
+    rejecters[1](new Error("current failure"));
+    await firstResult;
+    await secondResult;
+  });
+
+  test("an aborted load honoring its signal resolves to null", async () => {
+    const controller = new SlotSourceController();
+    controller.source = ({ signal }) =>
+      new Promise((_, reject) => {
+        signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+      });
+
+    const result = expect(
+      controller.load({ start: "2026-11-17", end: "2026-11-18", dayCount: 2 }),
+    ).resolves.toBeNull();
+    controller.abort();
+    await result;
+  });
+
+  test("a superseded ordinary next() rejection resolves to null", async () => {
+    const controller = new SlotSourceController();
+    const rejecters = [];
+    controller.source = {
+      load: () => [],
+      next: () => new Promise((_, reject) => rejecters.push(reject)),
+    };
+
+    const first = controller.next({ after: "2026-11-21" });
+    const second = controller.next({ after: "2026-11-21" });
+    const firstResult = expect(first).resolves.toBeNull();
+    rejecters[0](new Error("stale next failure"));
+    await firstResult;
+    controller.abort();
+    rejecters[1](new Error("aborted next failure"));
+    await expect(second).resolves.toBeNull();
+  });
 });

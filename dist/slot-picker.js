@@ -148,10 +148,10 @@
         if (!slot || !isTimeValue(slot.start)) {
           throw new TypeError(`Invalid slot start on ${day.date}`);
         }
-        if (slot.end && !isTimeValue(slot.end)) {
+        if (slot.end !== undefined && !isTimeValue(slot.end)) {
           throw new TypeError(`Invalid slot end on ${day.date}`);
         }
-        if (slot.end && compareTimes(slot.end, slot.start) <= 0) {
+        if (slot.end !== undefined && compareTimes(slot.end, slot.start) <= 0) {
           throw new TypeError(`Invalid slot end on ${day.date}`);
         }
         if (slot.disabled !== undefined && typeof slot.disabled !== "boolean") {
@@ -266,10 +266,14 @@
     const hidden = normalizeHiddenDays(hiddenDays);
     const count = dates.length;
     if (direction > 0) {
-      return projectDates(addDays(dates[count - 1], 1), count, hidden, min, max)[0] ?? dates[0];
+      const candidate = projectDates(addDays(dates[count - 1], 1), count, hidden, min, max);
+      return candidate.length === count && compareDates(candidate[0], dates[count - 1]) > 0 ? candidate[0] : dates[0];
     }
     const backward = walk(addDays(dates[0], -1), count, hidden, -1, min);
-    return projectDates(backward[backward.length - 1] ?? dates[0], count, hidden, min, max)[0] ?? dates[0];
+    if (backward.length < count)
+      return dates[0];
+    const candidate = projectDates(backward[backward.length - 1], count, hidden, min, max);
+    return candidate.length === count && compareDates(candidate[count - 1], dates[0]) < 0 ? candidate[0] : dates[0];
   }
   function normalizeBreakpoints(breakpoints) {
     return breakpoints.map((breakpoint) => ({
@@ -302,7 +306,7 @@
       return projectDates(date, count, hidden, min, max)[0] ?? first;
     if (compareDates(date, dates[dates.length - 1]) <= 0)
       return first;
-    const target = walk(date, 1, hidden, 1, max)[0];
+    const target = walk(date, 1, hidden, 1, max)[0] ?? walk(date, 1, hidden, -1, min)[0];
     if (!target)
       return first;
     const backward = walk(target, count, hidden, -1, min);
@@ -423,6 +427,12 @@
         if (request !== this.#request || controller.signal.aborted)
           return null;
         return result;
+      } catch (error) {
+        if (request !== this.#request || controller.signal.aborted)
+          return null;
+        if (error instanceof DOMException && error.name === "AbortError")
+          return null;
+        throw error;
       } finally {
         if (this.#controller === controller)
           this.#controller = null;
@@ -442,6 +452,8 @@
           return null;
         return typeof result === "string" ? result : null;
       } catch (error) {
+        if (request !== this.#nextRequest || controller.signal.aborted)
+          return null;
         if (error instanceof DOMException && error.name === "AbortError")
           return null;
         throw error;

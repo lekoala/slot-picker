@@ -102,7 +102,9 @@ metadata stay outside core.
 At equal width and bounds the picker keeps its column capacity: only `min`/`max`
 can really reduce it, and only when the interval itself holds too few
 projectable days. `previous()`/`next()` move by projected days, so the count of
-columns never changes as you navigate.
+columns never changes as you navigate. Adjacent navigation means a full
+non-overlapping window: when only a partial remainder exists before a bound,
+the arrow stays disabled and `goTo()` can still align that final window.
 
 ```js
 picker.goTo("2026-12-08");   // bring a date into view and consult it

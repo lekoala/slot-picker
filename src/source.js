@@ -57,6 +57,10 @@ export class SlotSourceController {
       const result = await loader({ ...range, signal: controller.signal });
       if (request !== this.#request || controller.signal.aborted) return null;
       return result;
+    } catch (error) {
+      if (request !== this.#request || controller.signal.aborted) return null;
+      if (error instanceof DOMException && error.name === "AbortError") return null;
+      throw error;
     } finally {
       if (this.#controller === controller) this.#controller = null;
     }
@@ -84,6 +88,7 @@ export class SlotSourceController {
       if (request !== this.#nextRequest || controller.signal.aborted) return null;
       return typeof result === "string" ? result : null;
     } catch (error) {
+      if (request !== this.#nextRequest || controller.signal.aborted) return null;
       if (error instanceof DOMException && error.name === "AbortError") return null;
       throw error;
     } finally {

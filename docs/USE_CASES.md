@@ -122,7 +122,7 @@ Acceptance:
 - `layout` is `columns` (default) or `day`; the consumer chooses it explicitly;
 - there is no automatic `columns` to `day` breakpoint on viewport size;
 - `activeDate` is the consulted day: set by a day click, a slot activation, or an external `activeDate` / `active-date` write, which resolves against the current projection and publishes `daychange` once;
-- `activeDate` resolution is civil-only: absent maps to the first projected day, before-range maps to it, after-range maps to the last projected day, and a hidden weekday maps to the next projected column; loaded slots never influence it;
+- `activeDate` resolution is civil-only: absent maps to the first projected day, before-range maps to it, after-range maps to the last projected day, and a hidden weekday maps to the next projected column (or the last projectable column before it when no next column remains inside the bounds); loaded slots never influence it;
 - activating a slot sets `activeDate` to that slot's day before dispatching `slotactivate`;
 - changing `layout` preserves `activeDate` and `value`;
 - the active day uses `aria-pressed`, never `aria-current="date"`;
@@ -149,7 +149,7 @@ Acceptance:
 - `dayCount` is the consumer's maximum intention; `visibleDayCount` is the capacity resolved from bounds and the width available to the projection;
 - responsive resolution is opt-in via `responsive`, uses `ResizeObserver`, and never reads `window.innerWidth`; it measures the projection width (inside the navigation rail), not the host width; `responsiveBreakpoints` is overridable;
 - changing `visibleDayCount` keeps `activeDate` visible by shifting `start` just enough, within the bounds;
-- `previous()`/`next()` move to the adjacent window of `visibleDayCount` days and never select;
+- `previous()`/`next()` move to the adjacent full window of `visibleDayCount` days and never select; a bounded remainder that would overlap the current window is not an adjacent step and remains reachable through `goTo(date)`;
 - `goTo(date)` brings `date` into the window and consults it, respecting the bounds;
 - `goHome()` returns to `homeDate`, a reference date that is never confused with `min`;
 - `goToNextAvailability()` asks the source (`source.next`) or falls back to a `nextrequest` event; it may skip several windows and is never merged with `next()`; it returns the destination actually reached (clamped to `min`/`max`), never the raw source proposal;

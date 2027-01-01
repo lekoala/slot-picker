@@ -68,8 +68,15 @@ describe("slot model", () => {
     );
   });
 
-  test("rejects a slot ending at or before its start", () => {
+  test("rejects invalid slot ends", () => {
     expect(() => normalizeDays([{ date: "2026-11-17", slots: [{ start: "14:00", end: "09:00" }] }])).toThrow(
+      /Invalid slot end/,
+    );
+    // Optional means absent (`undefined`), never an empty or null non-time.
+    expect(() => normalizeDays([{ date: "2026-11-17", slots: [{ start: "14:00", end: "" }] }])).toThrow(
+      /Invalid slot end/,
+    );
+    expect(() => normalizeDays([{ date: "2026-11-17", slots: [{ start: "14:00", end: null }] }])).toThrow(
       /Invalid slot end/,
     );
     expect(() => normalizeDays([{ date: "2026-11-17", slots: [{ start: "10:00", end: "10:00" }] }])).toThrow(
@@ -179,6 +186,11 @@ describe("slot model", () => {
     expect(expanded.hasOverflow).toBe(true);
     expect(expanded.days[0].slots).toHaveLength(3);
 
+    // Exactly fitting the visible rows is not overflow.
+    const exact = collapsedDays(days, 3, false);
+    expect(exact.rows).toBe(3);
+    expect(exact.hasOverflow).toBe(false);
+
     expect(days[0].slots).toHaveLength(3);
   });
 
@@ -201,6 +213,7 @@ describe("bounded and responsive navigation", () => {
   test("isValidRange rejects min > max only", () => {
     expect(isValidRange("", "")).toBe(true);
     expect(isValidRange("2026-11-17", "2026-11-21")).toBe(true);
+    expect(isValidRange("2026-11-17", "2026-11-17")).toBe(true);
     expect(isValidRange("2026-11-21", "2026-11-17")).toBe(false);
   });
 
@@ -216,6 +229,7 @@ describe("bounded and responsive navigation", () => {
 
   test("projectDates shrinks only when the bounded interval is too short", () => {
     expect(projectDates("2026-11-17", 5, [], "2026-11-17", "2026-11-19")).toHaveLength(3);
+    expect(projectDates("2026-11-17", 5, [], "2026-11-17", "2026-11-17")).toEqual(["2026-11-17"]);
     // Sitting at the upper bound is not a reason to lose a column.
     expect(projectDates("2026-12-01", 5, [], "2026-11-17", "2026-11-21")).toEqual([
       "2026-11-17",
@@ -252,6 +266,7 @@ describe("bounded and responsive navigation", () => {
 
   test("normalizeHiddenDays validates weekday indexes", () => {
     expect(normalizeHiddenDays(null)).toEqual([]);
+    expect(normalizeHiddenDays(undefined)).toEqual([]);
     expect(normalizeHiddenDays([6, 0, 6])).toEqual([0, 6]);
     expect(() => normalizeHiddenDays([7])).toThrow(/0 \(Sunday\) to 6 \(Saturday\)/);
     expect(() => normalizeHiddenDays([1.5])).toThrow(/0 \(Sunday\) to 6 \(Saturday\)/);
