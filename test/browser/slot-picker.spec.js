@@ -146,9 +146,7 @@ test("min/max bound the window and disable impossible navigation", async ({ page
   expect(result.rendered).toBe(5);
 });
 
-test("a partial window at max is not an adjacent next step but remains reachable with goTo", async ({
-  page,
-}) => {
+test("bounded arrows reach overlapping boundary-aligned windows", async ({ page }) => {
   await page.goto("/demo/index.html");
   const result = await page.evaluate(async () => {
     const host = document.createElement("div");
@@ -163,21 +161,30 @@ test("a partial window at max is not an adjacent next step but remains reachable
     await new Promise(requestAnimationFrame);
 
     const before = picker.range;
-    const nextDisabled = picker.querySelector(".sp-nav-next").disabled;
+    const initiallyEnabled = {
+      previous: !picker.querySelector(".sp-nav-prev").disabled,
+      next: !picker.querySelector(".sp-nav-next").disabled,
+    };
     picker.next();
     await new Promise(requestAnimationFrame);
-    const afterNext = picker.range;
-    picker.goTo("2026-09-04");
+    const upper = picker.range;
+    const nextDisabledAtUpper = picker.querySelector(".sp-nav-next").disabled;
+    picker.previous();
     await new Promise(requestAnimationFrame);
-    return { before, nextDisabled, afterNext, afterGoTo: picker.range };
+    const lower = picker.range;
+    const previousDisabledAtLower = picker.querySelector(".sp-nav-prev").disabled;
+    return { before, initiallyEnabled, upper, nextDisabledAtUpper, lower, previousDisabledAtLower };
   });
 
   expect(result.before).toEqual({ start: "2026-09-02", end: "2026-09-03", dayCount: 2 });
-  // Sliding to 09-03/09-04 would overlap. Worse, previous() from there would
-  // land on 09-01/09-02 instead of round-tripping to the original window.
-  expect(result.nextDisabled).toBe(true);
-  expect(result.afterNext).toEqual(result.before);
-  expect(result.afterGoTo).toEqual({ start: "2026-09-03", end: "2026-09-04", dayCount: 2 });
+  expect(result.initiallyEnabled).toEqual({ previous: true, next: true });
+  // The final step overlaps by one column so 09-04 stays reachable without a
+  // separate jump-to-end control. From there a full adjacent backward step
+  // reaches the lower boundary; neither end leaves an unreachable remainder.
+  expect(result.upper).toEqual({ start: "2026-09-03", end: "2026-09-04", dayCount: 2 });
+  expect(result.nextDisabledAtUpper).toBe(true);
+  expect(result.lower).toEqual({ start: "2026-09-01", end: "2026-09-02", dayCount: 2 });
+  expect(result.previousDisabledAtLower).toBe(true);
 });
 
 test("goTo a hidden max consults the last projectable day before it", async ({ page }) => {

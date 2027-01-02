@@ -290,7 +290,10 @@ export function projectDates(start, dayCount, hiddenDays = [], min = "", max = "
 
 /**
  * Adjacent window, stepping by projected days so navigation preserves the
- * column capacity. `direction` is 1 or -1.
+ * column capacity. Full windows do not overlap. Near a bound, the window
+ * aligns on that bound instead of leaving the remaining projectable days
+ * unreachable; that exceptional step may overlap the previous window.
+ * `direction` is 1 or -1.
  * @param {string[]} dates
  * @param {1|-1} direction
  * @param {readonly number[]} [hiddenDays]
@@ -303,18 +306,18 @@ export function stepStart(dates, direction, hiddenDays = [], min = "", max = "")
   const count = dates.length;
   if (direction > 0) {
     const candidate = projectDates(addDays(dates[count - 1], 1), count, hidden, min, max);
-    // A backfilled partial window overlaps the current one and has no inverse
-    // step. It remains reachable through goTo(), not through adjacent navigation.
-    return candidate.length === count && compareDates(candidate[0], dates[count - 1]) > 0
+    // Backfilling can only overlap near the upper bound: the candidate is
+    // accepted when it still advances the furthest visible projectable day.
+    return candidate.length === count && compareDates(candidate[count - 1], dates[count - 1]) > 0
       ? candidate[0]
       : dates[0];
   }
   const backward = walk(addDays(dates[0], -1), count, hidden, -1, min);
-  if (backward.length < count) return dates[0];
+  if (!backward.length) return dates[0];
   const candidate = projectDates(backward[backward.length - 1], count, hidden, min, max);
-  return candidate.length === count && compareDates(candidate[count - 1], dates[0]) < 0
-    ? candidate[0]
-    : dates[0];
+  // Symmetrically, an overlap here means the candidate is aligned on the
+  // lower bound; accept it when it makes an earlier projectable day visible.
+  return candidate.length === count && compareDates(candidate[0], dates[0]) < 0 ? candidate[0] : dates[0];
 }
 
 /**

@@ -149,7 +149,7 @@ Acceptance:
 - `dayCount` is the consumer's maximum intention; `visibleDayCount` is the capacity resolved from bounds and the width available to the projection;
 - responsive resolution is opt-in via `responsive`, uses `ResizeObserver`, and never reads `window.innerWidth`; it measures the projection width (inside the navigation rail), not the host width; `responsiveBreakpoints` is overridable;
 - changing `visibleDayCount` keeps `activeDate` visible by shifting `start` just enough, within the bounds;
-- `previous()`/`next()` move to the adjacent full window of `visibleDayCount` days and never select; a bounded remainder that would overlap the current window is not an adjacent step and remains reachable through `goTo(date)`;
+- `previous()`/`next()` move by `visibleDayCount` projected days and never select; they use a full non-overlapping window whenever possible, and near `min`/`max` may align on the boundary with an overlapping window so every projectable day remains reachable;
 - `goTo(date)` brings `date` into the window and consults it, respecting the bounds;
 - `goHome()` returns to `homeDate`, a reference date that is never confused with `min`;
 - `goToNextAvailability()` asks the source (`source.next`) or falls back to a `nextrequest` event; it may skip several windows and is never merged with `next()`; it returns the destination actually reached (clamped to `min`/`max`), never the raw source proposal;

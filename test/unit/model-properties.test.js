@@ -90,6 +90,16 @@ function oracleProject(start, count, hidden, min, max) {
   return [...backward.reverse(), ...forward];
 }
 
+function oracleAllProjectable(hidden, min, max) {
+  if (!min || !max || compareDates(min, max) > 0) return [];
+  const result = [];
+  for (let value = ordinal(min), end = ordinal(max); value <= end; value++) {
+    const date = fromOrdinal(value);
+    if (!hidden.includes(oracleWeekday(date))) result.push(date);
+  }
+  return result;
+}
+
 const date = fc.integer({ min: 0, max: 1200 }).map((offset) => fromOrdinal(baseOrdinal + offset));
 const hiddenDays = fc.uniqueArray(fc.integer({ min: 0, max: 6 }), { minLength: 0, maxLength: 6 });
 const bounds = fc.oneof(
@@ -124,7 +134,7 @@ test("projectDates matches an independent bounded projection oracle", async () =
   );
 });
 
-test("adjacent navigation is bounded, non-overlapping and reversible", async () => {
+test("adjacent navigation is bounded, progressive, boundary-reaching, and reversible for full steps", async () => {
   await fc.assert(
     fc.property(
       date,
@@ -136,14 +146,32 @@ test("adjacent navigation is bounded, non-overlapping and reversible", async () 
         // Invalid ranges and intervals with no projectable day have no navigation
         // state to step from; their empty projection is covered by the oracle above.
         if (!dates.length) return;
+        const all = oracleAllProjectable(hidden, min, max);
         for (const direction of [1, -1]) {
           const movedStart = stepStart(dates, direction, hidden, min, max);
           const moved = projectDates(movedStart, count, hidden, min, max);
           expect(moved).toHaveLength(dates.length);
-          if (movedStart === dates[0]) continue;
-          if (direction > 0) expect(compareDates(moved[0], dates[dates.length - 1])).toBeGreaterThan(0);
-          else expect(compareDates(moved[moved.length - 1], dates[0])).toBeLessThan(0);
-          expect(stepStart(moved, -direction, hidden, min, max)).toBe(dates[0]);
+          if (movedStart === dates[0]) {
+            // A stationary arrow is only allowed when no projectable date remains
+            // on that side; progression must never be blocked before the boundary.
+            if (!all.length) continue;
+            if (direction > 0)
+              expect(all.some((day) => compareDates(day, dates[dates.length - 1]) > 0)).toBe(false);
+            else expect(all.some((day) => compareDates(day, dates[0]) < 0)).toBe(false);
+            continue;
+          }
+          /** @type {boolean} */
+          let nonOverlapping;
+          if (direction > 0) {
+            expect(compareDates(moved[moved.length - 1], dates[dates.length - 1])).toBeGreaterThan(0);
+            nonOverlapping = compareDates(moved[0], dates[dates.length - 1]) > 0;
+          } else {
+            expect(compareDates(moved[0], dates[0])).toBeLessThan(0);
+            nonOverlapping = compareDates(moved[moved.length - 1], dates[0]) < 0;
+          }
+          // Full adjacent moves remain exact inverse operations. Only the
+          // documented boundary-aligned overlapping step may break round-tripping.
+          if (nonOverlapping) expect(stepStart(moved, -direction, hidden, min, max)).toBe(dates[0]);
         }
       },
     ),
@@ -151,12 +179,46 @@ test("adjacent navigation is bounded, non-overlapping and reversible", async () 
   );
 });
 
-test("a partial window at a bound is not an adjacent navigation step", () => {
+test("repeated arrows reach both bounded ends", async () => {
+  await fc.assert(
+    fc.property(
+      date,
+      fc.integer({ min: 1, max: 8 }),
+      hiddenDays,
+      fc.tuple(date, date).map(([a, b]) => (compareDates(a, b) <= 0 ? [a, b] : [b, a])),
+      (start, count, hidden, [min, max]) => {
+        const all = oracleAllProjectable(hidden, min, max);
+        const initial = projectDates(start, count, hidden, min, max);
+        if (!all.length || !initial.length) return;
+        const reachable = new Set(initial);
+        for (const direction of [1, -1]) {
+          let current = initial;
+          for (let guard = 0; guard < all.length + 2; guard++) {
+            for (const day of current) reachable.add(day);
+            const nextStart = stepStart(current, direction, hidden, min, max);
+            if (nextStart === current[0]) break;
+            current = projectDates(nextStart, count, hidden, min, max);
+          }
+          for (const day of current) reachable.add(day);
+          expect(current).toContain(direction > 0 ? all[all.length - 1] : all[0]);
+        }
+        expect(all.filter((day) => !reachable.has(day))).toEqual([]);
+      },
+    ),
+    { numRuns: 500 },
+  );
+});
+
+test("bounded arrows align overlapping windows at the boundaries", () => {
   const dates = projectDates("2026-09-02", 2, [], "2026-09-01", "2026-09-04");
   expect(dates).toEqual(["2026-09-02", "2026-09-03"]);
-  // Only one day remains before max. Sliding to 09-03/09-04 would overlap and
-  // its inverse previous() step would land on 09-01 instead of round-tripping.
-  expect(stepStart(dates, 1, [], "2026-09-01", "2026-09-04")).toBe("2026-09-02");
+  expect(stepStart(dates, 1, [], "2026-09-01", "2026-09-04")).toBe("2026-09-03");
+  expect(stepStart(dates, -1, [], "2026-09-01", "2026-09-04")).toBe("2026-09-01");
+
+  const upper = projectDates("2026-06-01", 7, [], "2026-06-01", "2026-06-10");
+  expect(stepStart(upper, 1, [], "2026-06-01", "2026-06-10")).toBe("2026-06-04");
+  const lower = projectDates("2026-06-04", 7, [], "2026-06-01", "2026-06-10");
+  expect(stepStart(lower, -1, [], "2026-06-01", "2026-06-10")).toBe("2026-06-01");
 });
 
 test("ensureVisible keeps the consulted projectable day in the final window", async () => {

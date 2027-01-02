@@ -267,13 +267,13 @@
     const count = dates.length;
     if (direction > 0) {
       const candidate = projectDates(addDays(dates[count - 1], 1), count, hidden, min, max);
-      return candidate.length === count && compareDates(candidate[0], dates[count - 1]) > 0 ? candidate[0] : dates[0];
+      return candidate.length === count && compareDates(candidate[count - 1], dates[count - 1]) > 0 ? candidate[0] : dates[0];
     }
     const backward = walk(addDays(dates[0], -1), count, hidden, -1, min);
-    if (backward.length < count)
+    if (!backward.length)
       return dates[0];
     const candidate = projectDates(backward[backward.length - 1], count, hidden, min, max);
-    return candidate.length === count && compareDates(candidate[count - 1], dates[0]) < 0 ? candidate[0] : dates[0];
+    return candidate.length === count && compareDates(candidate[0], dates[0]) < 0 ? candidate[0] : dates[0];
   }
   function normalizeBreakpoints(breakpoints) {
     return breakpoints.map((breakpoint) => ({
