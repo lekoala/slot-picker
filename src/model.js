@@ -92,12 +92,12 @@ export function normalizeDays(input) {
           if (!slot || !isTimeValue(slot.start)) {
             throw new TypeError(`Invalid slot start on ${day.date}`);
           }
-          if (slot.end && !isTimeValue(slot.end)) {
+          if (slot.end !== undefined && !isTimeValue(slot.end)) {
             throw new TypeError(`Invalid slot end on ${day.date}`);
           }
           // A slot cannot end before it starts: a reversed interval is a
           // source bug, never silently rendered.
-          if (slot.end && compareTimes(slot.end, slot.start) <= 0) {
+          if (slot.end !== undefined && compareTimes(slot.end, slot.start) <= 0) {
             throw new TypeError(`Invalid slot end on ${day.date}`);
           }
           if (slot.disabled !== undefined && typeof slot.disabled !== "boolean") {
@@ -290,7 +290,10 @@ export function projectDates(start, dayCount, hiddenDays = [], min = "", max = "
 
 /**
  * Adjacent window, stepping by projected days so navigation preserves the
- * column capacity. `direction` is 1 or -1.
+ * column capacity. Full windows do not overlap. Near a bound, the window
+ * aligns on that bound instead of leaving the remaining projectable days
+ * unreachable; that exceptional step may overlap the previous window.
+ * `direction` is 1 or -1.
  * @param {string[]} dates
  * @param {1|-1} direction
  * @param {readonly number[]} [hiddenDays]
@@ -302,10 +305,19 @@ export function stepStart(dates, direction, hiddenDays = [], min = "", max = "")
   const hidden = normalizeHiddenDays(hiddenDays);
   const count = dates.length;
   if (direction > 0) {
-    return projectDates(addDays(dates[count - 1], 1), count, hidden, min, max)[0] ?? dates[0];
+    const candidate = projectDates(addDays(dates[count - 1], 1), count, hidden, min, max);
+    // Backfilling can only overlap near the upper bound: the candidate is
+    // accepted when it still advances the furthest visible projectable day.
+    return candidate.length === count && compareDates(candidate[count - 1], dates[count - 1]) > 0
+      ? candidate[0]
+      : dates[0];
   }
   const backward = walk(addDays(dates[0], -1), count, hidden, -1, min);
-  return projectDates(backward[backward.length - 1] ?? dates[0], count, hidden, min, max)[0] ?? dates[0];
+  if (!backward.length) return dates[0];
+  const candidate = projectDates(backward[backward.length - 1], count, hidden, min, max);
+  // Symmetrically, an overlap here means the candidate is aligned on the
+  // lower bound; accept it when it makes an earlier projectable day visible.
+  return candidate.length === count && compareDates(candidate[0], dates[0]) < 0 ? candidate[0] : dates[0];
 }
 
 /**
@@ -371,8 +383,10 @@ export function ensureVisible(start, dayCount, date, min, max, hiddenDays = []) 
   if (compareDates(date, first) < 0) return projectDates(date, count, hidden, min, max)[0] ?? first;
   if (compareDates(date, dates[dates.length - 1]) <= 0) return first;
   // After the window: align it on the first projected day at or after `date`,
-  // without moving further than necessary.
-  const target = walk(date, 1, hidden, 1, max)[0];
+  // without moving further than necessary. At the upper bound there may be no
+  // such day (for example when `max` itself is hidden): consult the last
+  // projectable day before it instead of leaving the window unrelated.
+  const target = walk(date, 1, hidden, 1, max)[0] ?? walk(date, 1, hidden, -1, min)[0];
   if (!target) return first;
   const backward = walk(target, count, hidden, -1, min);
   return projectDates(backward[backward.length - 1] ?? target, count, hidden, min, max)[0] ?? first;

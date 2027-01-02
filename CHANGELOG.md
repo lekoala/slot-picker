@@ -4,6 +4,21 @@ Notable changes to `@lekoala/slot-picker` are documented here. The format is
 based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this
 project uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Fixed
+
+- Superseded or aborted source loads now resolve to `null` when their stale promise rejects,
+  including ordinary failures and `AbortError`; stale `next()` failures follow the same rule,
+  while the latest failure still rejects.
+- Bounded `previous()`/`next()` navigation keeps full non-overlapping moves whenever possible,
+  but may align on a boundary with an overlapping window when needed so every projectable day
+  remains reachable through the built-in arrows.
+- `goTo()` on a hidden upper-bound date now consults the last projectable day before it instead
+  of leaving the current window unrelated.
+- Slot validation now rejects an empty or `null` `end` instead of accepting a value outside the
+  canonical `HH:mm` contract.
+
 ## [0.2.0] — 2026-12-28
 
 ### Added

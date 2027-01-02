@@ -146,6 +146,75 @@ test("min/max bound the window and disable impossible navigation", async ({ page
   expect(result.rendered).toBe(5);
 });
 
+test("bounded arrows reach overlapping boundary-aligned windows", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const host = document.createElement("div");
+    host.style.width = "700px";
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-09-02");
+    picker.setAttribute("day-count", "2");
+    picker.setAttribute("min", "2026-09-01");
+    picker.setAttribute("max", "2026-09-04");
+    host.append(picker);
+    document.body.append(host);
+    await new Promise(requestAnimationFrame);
+
+    const before = picker.range;
+    const initiallyEnabled = {
+      previous: !picker.querySelector(".sp-nav-prev").disabled,
+      next: !picker.querySelector(".sp-nav-next").disabled,
+    };
+    picker.next();
+    await new Promise(requestAnimationFrame);
+    const upper = picker.range;
+    const nextDisabledAtUpper = picker.querySelector(".sp-nav-next").disabled;
+    picker.previous();
+    await new Promise(requestAnimationFrame);
+    const lower = picker.range;
+    const previousDisabledAtLower = picker.querySelector(".sp-nav-prev").disabled;
+    return { before, initiallyEnabled, upper, nextDisabledAtUpper, lower, previousDisabledAtLower };
+  });
+
+  expect(result.before).toEqual({ start: "2026-09-02", end: "2026-09-03", dayCount: 2 });
+  expect(result.initiallyEnabled).toEqual({ previous: true, next: true });
+  // The final step overlaps by one column so 09-04 stays reachable without a
+  // separate jump-to-end control. From there a full adjacent backward step
+  // reaches the lower boundary; neither end leaves an unreachable remainder.
+  expect(result.upper).toEqual({ start: "2026-09-03", end: "2026-09-04", dayCount: 2 });
+  expect(result.nextDisabledAtUpper).toBe(true);
+  expect(result.lower).toEqual({ start: "2026-09-01", end: "2026-09-02", dayCount: 2 });
+  expect(result.previousDisabledAtLower).toBe(true);
+});
+
+test("goTo a hidden max consults the last projectable day before it", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const host = document.createElement("div");
+    host.style.width = "700px";
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-09-01");
+    picker.setAttribute("day-count", "1");
+    picker.setAttribute("min", "2026-09-01");
+    picker.setAttribute("max", "2026-09-22");
+    picker.hiddenDays = [2];
+    host.append(picker);
+    document.body.append(host);
+    await new Promise(requestAnimationFrame);
+
+    const before = { range: picker.range, activeDate: picker.activeDate };
+    picker.goTo("2026-09-22");
+    await new Promise(requestAnimationFrame);
+    return { before, range: picker.range, activeDate: picker.activeDate };
+  });
+
+  expect(result.before.range).toEqual({ start: "2026-09-02", end: "2026-09-02", dayCount: 1 });
+  // 2026-09-22 is itself a hidden Tuesday, so no next projected column exists
+  // inside the bounds. The only meaningful consultation is Monday 09-21.
+  expect(result.range).toEqual({ start: "2026-09-21", end: "2026-09-21", dayCount: 1 });
+  expect(result.activeDate).toBe("2026-09-21");
+});
+
 test("a shorter bounded interval reduces visibleDayCount instead of leaving the bounds", async ({ page }) => {
   await page.goto("/demo/index.html");
   const result = await page.evaluate(async (days) => {
@@ -685,6 +754,49 @@ test("goToNextAvailability uses the source next() when available", async ({ page
   expect(result.date).toBe("2026-12-08");
   expect(result.activeDate).toBe("2026-12-08");
   expect(result.range.start <= result.date && result.date <= result.range.end).toBe(true);
+});
+
+test("a superseded next() rejection does not publish a stale error", async ({ page }) => {
+  await page.goto("/demo/index.html");
+  const result = await page.evaluate(async () => {
+    const host = document.createElement("div");
+    host.style.width = "700px";
+    const picker = document.createElement("slot-picker");
+    picker.setAttribute("start", "2026-11-17");
+    picker.setAttribute("day-count", "5");
+    picker.setAttribute("min", "2026-11-17");
+    picker.setAttribute("max", "2026-12-15");
+    /** @type {{resolve:(value:unknown)=>void,reject:(reason?:unknown)=>void}[]} */
+    const requests = [];
+    picker.source = {
+      load: () => [],
+      next: () => new Promise((resolve, reject) => requests.push({ resolve, reject })),
+    };
+    host.append(picker);
+    document.body.append(host);
+    await new Promise(requestAnimationFrame);
+
+    const errors = [];
+    picker.addEventListener("loaderror", (event) => errors.push(event.detail));
+    const first = picker.goToNextAvailability({ after: "2026-11-21" });
+    const second = picker.goToNextAvailability({ after: "2026-11-21" });
+    requests[0].reject(new Error("stale next failure"));
+    requests[1].resolve("2026-12-08");
+    const outcomes = await Promise.all([first, second]);
+    await new Promise(requestAnimationFrame);
+
+    return {
+      outcomes,
+      errorKinds: errors.map((detail) => detail.kind),
+      errorShown: Boolean(picker.querySelector(".sp-status-error")),
+      activeDate: picker.activeDate,
+    };
+  });
+
+  expect(result.outcomes).toEqual([null, "2026-12-08"]);
+  expect(result.errorKinds).toEqual([]);
+  expect(result.errorShown).toBe(false);
+  expect(result.activeDate).toBe("2026-12-08");
 });
 
 test("goToNextAvailability falls back to nextrequest and lets the consumer goTo", async ({ page }) => {
